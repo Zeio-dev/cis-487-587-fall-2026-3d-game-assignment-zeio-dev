@@ -1,0 +1,71 @@
+using System;
+using UnityEngine;
+using UnityEngine.Events;
+
+/// <summary>Everything a single hit carries. Built by attackers, consumed by Health.</summary>
+public struct HitInfo
+{
+    public float damage;
+    public float poiseDamage;   // stagger build-up (enemies) / ignored by player unless you want it
+    public Vector3 knockback;   // world-space velocity applied to the victim
+    public Vector3 point;       // where the hit landed (for VFX)
+    public GameObject source;   // who dealt it
+}
+
+/// <summary>
+/// Shared HP component for the player and enemies.
+/// Other scripts (PlayerController, EnemyAI) listen to Damaged / Died and react.
+/// </summary>
+public class Health : MonoBehaviour
+{
+    [SerializeField] float maxHealth = 100f;
+
+    [Header("Designer hooks (VFX, SFX, UI)")]
+    public UnityEvent onDamaged;
+    public UnityEvent onDied;
+
+    public event Action<HitInfo> Damaged;
+    public event Action<Health> Died;
+
+    public float Max => maxHealth;
+    public float Current { get; private set; }
+    public float Normalized => maxHealth > 0 ? Current / maxHealth : 0f;
+    public bool IsDead { get; private set; }
+
+    /// <summary>Set by scripts for scripted invulnerability (cutscenes etc).</summary>
+    public bool Invulnerable { get; set; }
+    float invulnerableUntil;
+    public bool IsInvulnerable => Invulnerable || Time.time < invulnerableUntil;
+
+    void Awake() => Current = maxHealth;
+
+    /// <summary>Used for dodge i-frames, post-hit mercy frames, etc.</summary>
+    public void GrantInvulnerability(float seconds)
+    {
+        invulnerableUntil = Mathf.Max(invulnerableUntil, Time.time + seconds);
+    }
+
+    /// <returns>True if the hit actually landed.</returns>
+    public bool TakeHit(HitInfo hit)
+    {
+        if (IsDead || IsInvulnerable) return false;
+
+        Current = Mathf.Max(0f, Current - hit.damage);
+        Damaged?.Invoke(hit);
+        onDamaged?.Invoke();
+
+        if (Current <= 0f)
+        {
+            IsDead = true;
+            Died?.Invoke(this);
+            onDied?.Invoke();
+        }
+        return true;
+    }
+
+    public void Heal(float amount)
+    {
+        if (IsDead) return;
+        Current = Mathf.Min(maxHealth, Current + amount);
+    }
+}
