@@ -9,7 +9,7 @@ using UnityEngine;
 public class PlayerMovement : MonoBehaviour
 {
     [Header("Movement")]
-    [Tooltip("How fast the player moves.")]
+    [Tooltip("Top speed (units per second). The player is never allowed to move sideways faster than this.")]
     [Range(0f, 50f)] public float moveSpeed = 7f;
 
     [Tooltip("Multiplies Move Speed into a push force. Higher = snappier acceleration.")]
@@ -17,6 +17,20 @@ public class PlayerMovement : MonoBehaviour
 
     [Tooltip("Slows the player down while on the ground. Higher = stops faster, less sliding.")]
     [Range(0f, 20f)] public float groundDrag = 5f;
+
+    [Tooltip("Upward push when jumping. Higher = jumps higher.")]
+    [Range(0f, 30f)] public float jumpForce = 12f;
+
+    [Tooltip("Seconds before you can jump again. Also allows holding the key to keep jumping.")]
+    [Range(0f, 2f)] public float jumpCooldown = 0.25f;
+
+    [Tooltip("How much control you have in the air, compared to on the ground (1 = same).")]
+    [Range(0f, 1f)] public float airMultiplier = 0.4f;
+
+    bool readyToJump;
+
+    [Header("Keybinds")]
+    public KeyCode jumpKey = KeyCode.Space;
 
     [Header("Ground Check")]
     [Tooltip("Height of the player's collider. The ground ray reaches half this + 0.2 below the Player's centre.")]
@@ -52,6 +66,8 @@ public class PlayerMovement : MonoBehaviour
         rb = GetComponent<Rigidbody>();
         rb.freezeRotation = true;
 
+        readyToJump = true;
+
         if (whatIsGround.value == 0)
         {
             whatIsGround = DefaultGroundMask();
@@ -66,6 +82,7 @@ public class PlayerMovement : MonoBehaviour
         grounded = Physics.Raycast(transform.position, Vector3.down, playerHeight * 0.5f + 0.2f, whatIsGround);
 
         MyInput();
+        SpeedControl();
 
         // handle drag
         rb.linearDamping = grounded ? groundDrag : 0f;
@@ -80,6 +97,16 @@ public class PlayerMovement : MonoBehaviour
     {
         horizontalInput = Input.GetAxisRaw("Horizontal");
         verticalInput = Input.GetAxisRaw("Vertical");
+
+        // when to jump
+        if (Input.GetKey(jumpKey) && readyToJump && grounded)
+        {
+            readyToJump = false;
+
+            Jump();
+
+            Invoke(nameof(ResetJump), jumpCooldown);
+        }
     }
 
     private void MovePlayer()
@@ -87,7 +114,38 @@ public class PlayerMovement : MonoBehaviour
         // calculate movement direction
         moveDirection = orientation.forward * verticalInput + orientation.right * horizontalInput;
 
-        rb.AddForce(moveDirection.normalized * moveSpeed * forceMultiplier, ForceMode.Force);
+        // on ground
+        if (grounded)
+            rb.AddForce(moveDirection.normalized * moveSpeed * forceMultiplier, ForceMode.Force);
+
+        // in air
+        else
+            rb.AddForce(moveDirection.normalized * moveSpeed * forceMultiplier * airMultiplier, ForceMode.Force);
+    }
+
+    private void SpeedControl()
+    {
+        Vector3 flatVel = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+
+        // limit velocity if needed (only sideways speed; falling/jumping is untouched)
+        if (flatVel.magnitude > moveSpeed)
+        {
+            Vector3 limitedVel = flatVel.normalized * moveSpeed;
+            rb.linearVelocity = new Vector3(limitedVel.x, rb.linearVelocity.y, limitedVel.z);
+        }
+    }
+
+    private void Jump()
+    {
+        // reset y velocity, so every jump is the same height even if you were moving up/down
+        rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+
+        rb.AddForce(transform.up * jumpForce, ForceMode.Impulse);
+    }
+
+    private void ResetJump()
+    {
+        readyToJump = true;
     }
 
     static LayerMask DefaultGroundMask()
