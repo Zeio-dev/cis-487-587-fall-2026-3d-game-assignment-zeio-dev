@@ -15,6 +15,19 @@ public class PlayerMovement : MonoBehaviour
     [Tooltip("Multiplies Move Speed into a push force. Higher = snappier acceleration.")]
     [Range(1f, 50f)] public float forceMultiplier = 10f;
 
+    [Tooltip("Slows the player down while on the ground. Higher = stops faster, less sliding.")]
+    [Range(0f, 20f)] public float groundDrag = 5f;
+
+    [Header("Ground Check")]
+    [Tooltip("Height of the player's collider. The ground ray reaches half this + 0.2 below the Player's centre.")]
+    public float playerHeight = 2f;
+
+    [Tooltip("Which layers count as ground. Should NOT include the player's own layer.")]
+    public LayerMask whatIsGround;
+
+    [Tooltip("Live readout: is the player touching the ground right now?")]
+    [SerializeField] bool grounded;
+
     [Header("References")]
     [Tooltip("The Orientation child of the Player; stores the direction you're facing.")]
     public Transform orientation;
@@ -26,22 +39,36 @@ public class PlayerMovement : MonoBehaviour
 
     Rigidbody rb;
 
-    // Runs when the component is first added in the Editor: fill in what we can automatically
+    // Runs when the component is first added (or on right-click > Reset): fill in sensible defaults
     private void Reset()
     {
         var found = transform.Find("Orientation");
         if (found) orientation = found;
+        whatIsGround = DefaultGroundMask();
     }
 
     private void Start()
     {
         rb = GetComponent<Rigidbody>();
         rb.freezeRotation = true;
+
+        if (whatIsGround.value == 0)
+        {
+            whatIsGround = DefaultGroundMask();
+            Debug.LogWarning("[PlayerMovement] 'What Is Ground' was set to Nothing, so the player could never be grounded. " +
+                             "Using every layer except 'whatIsPlayer' for now; set it in the Inspector to make this permanent.", this);
+        }
     }
 
     private void Update()
     {
+        // ground check
+        grounded = Physics.Raycast(transform.position, Vector3.down, playerHeight * 0.5f + 0.2f, whatIsGround);
+
         MyInput();
+
+        // handle drag
+        rb.linearDamping = grounded ? groundDrag : 0f;
     }
 
     private void FixedUpdate()
@@ -61,5 +88,11 @@ public class PlayerMovement : MonoBehaviour
         moveDirection = orientation.forward * verticalInput + orientation.right * horizontalInput;
 
         rb.AddForce(moveDirection.normalized * moveSpeed * forceMultiplier, ForceMode.Force);
+    }
+
+    static LayerMask DefaultGroundMask()
+    {
+        int playerLayer = LayerMask.NameToLayer("whatIsPlayer");
+        return playerLayer >= 0 ? ~(1 << playerLayer) : ~0;
     }
 }
