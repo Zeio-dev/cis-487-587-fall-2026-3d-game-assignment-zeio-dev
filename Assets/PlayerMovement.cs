@@ -9,15 +9,22 @@ using UnityEngine;
 public class PlayerMovement : MonoBehaviour
 {
     [Header("Movement")]
-    [Tooltip("Top speed (units per second). The player is never allowed to move sideways faster than this.")]
-    [Range(0f, 50f)] public float moveSpeed = 7f;
+    [Tooltip("Top speed while walking (units per second).")]
+    [Range(0f, 50f)] public float walkSpeed = 7f;
 
-    [Tooltip("Multiplies Move Speed into a push force. Higher = snappier acceleration.")]
+    [Tooltip("Top speed while holding the Sprint Key on the ground (units per second).")]
+    [Range(0f, 50f)] public float sprintSpeed = 10f;
+
+    [Tooltip("Multiplies the current speed into a push force. Higher = snappier acceleration.")]
     [Range(1f, 50f)] public float forceMultiplier = 10f;
 
     [Tooltip("Slows the player down while on the ground. Higher = stops faster, less sliding.")]
     [Range(0f, 20f)] public float groundDrag = 5f;
 
+    // Current top speed, picked by StateHandler from walkSpeed / sprintSpeed
+    float moveSpeed;
+
+    [Header("Jumping")]
     [Tooltip("Upward push when jumping. Higher = jumps higher.")]
     [Range(0f, 30f)] public float jumpForce = 12f;
 
@@ -31,6 +38,7 @@ public class PlayerMovement : MonoBehaviour
 
     [Header("Keybinds")]
     public KeyCode jumpKey = KeyCode.Space;
+    public KeyCode sprintKey = KeyCode.LeftShift;
 
     [Header("Ground Check")]
     [Tooltip("Height of the player's collider. The ground ray reaches half this + 0.2 below the Player's centre.")]
@@ -52,6 +60,15 @@ public class PlayerMovement : MonoBehaviour
     Vector3 moveDirection;
 
     Rigidbody rb;
+
+    [Header("State (live readout)")]
+    public MovementState state;
+    public enum MovementState
+    {
+        walking,
+        sprinting,
+        air
+    }
 
     // Runs when the component is first added (or on right-click > Reset): fill in sensible defaults
     private void Reset()
@@ -82,6 +99,7 @@ public class PlayerMovement : MonoBehaviour
         grounded = Physics.Raycast(transform.position, Vector3.down, playerHeight * 0.5f + 0.2f, whatIsGround);
 
         MyInput();
+        StateHandler(); // before SpeedControl, so the limit uses this frame's speed
         SpeedControl();
 
         // handle drag
@@ -121,6 +139,29 @@ public class PlayerMovement : MonoBehaviour
         // in air
         else
             rb.AddForce(moveDirection.normalized * moveSpeed * forceMultiplier * airMultiplier, ForceMode.Force);
+    }
+
+    private void StateHandler()
+    {
+        // Mode - Sprinting
+        if (grounded && Input.GetKey(sprintKey))
+        {
+            state = MovementState.sprinting;
+            moveSpeed = sprintSpeed;
+        }
+
+        // Mode - Walking
+        else if (grounded)
+        {
+            state = MovementState.walking;
+            moveSpeed = walkSpeed;
+        }
+
+        // Mode - Air (keeps the speed you jumped with)
+        else
+        {
+            state = MovementState.air;
+        }
     }
 
     private void SpeedControl()

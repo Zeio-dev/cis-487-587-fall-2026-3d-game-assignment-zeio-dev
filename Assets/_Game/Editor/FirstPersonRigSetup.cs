@@ -127,6 +127,83 @@ public static class FirstPersonRigSetup
         Debug.Log("[Game Setup] First-person rig built. Save the scene (Ctrl+S).", player);
     }
 
+    [MenuItem("Tools/Game Setup/Switch to Top-Down Camera")]
+    public static void SwitchToTopDown()
+    {
+        GameObject holder = GameObject.Find("CameraHolder");
+        GameObject player = GameObject.Find("Player");
+        if (!holder || !player)
+        {
+            EditorUtility.DisplayDialog("Top-Down Camera", "Needs 'CameraHolder' and 'Player' in the scene. Run First-Person Rig first.", "OK");
+            return;
+        }
+
+        Undo.SetCurrentGroupName("Switch to Top-Down Camera");
+        int undoGroup = Undo.GetCurrentGroup();
+
+        // Turn off the first-person scripts (kept on the objects so you can switch back)
+        foreach (var fp in holder.GetComponentsInChildren<PlayerCam>(true)) SetEnabled(fp, false);
+        foreach (var mc in holder.GetComponents<MoveCamera>()) SetEnabled(mc, false);
+
+        // The camera sits exactly on CameraHolder; the holder does all positioning/rotating
+        Camera cam = holder.GetComponentInChildren<Camera>(true);
+        if (cam)
+        {
+            Undo.RecordObject(cam.transform, "Switch to Top-Down Camera");
+            cam.transform.localPosition = Vector3.zero;
+            cam.transform.localRotation = Quaternion.identity;
+        }
+
+        var topDown = holder.GetComponent<TopDownCamera>();
+        if (!topDown) topDown = Undo.AddComponent<TopDownCamera>(holder);
+        Undo.RecordObject(topDown, "Switch to Top-Down Camera");
+        topDown.enabled = true;
+        topDown.target = player.transform;
+        topDown.orientation = player.transform.Find("Orientation");
+        topDown.cam = cam;
+        topDown.Snap();
+
+        // The Mouse Look checkbox / V key that flips between the two cameras
+        var switcher = holder.GetComponent<CameraModeSwitcher>();
+        if (!switcher) switcher = Undo.AddComponent<CameraModeSwitcher>(holder);
+        Undo.RecordObject(switcher, "Switch to Top-Down Camera");
+        switcher.mouseLook = false;
+
+        Undo.CollapseUndoOperations(undoGroup);
+        EditorSceneManager.MarkSceneDirty(player.scene);
+        Selection.activeGameObject = holder;
+        Debug.Log("[Game Setup] Switched to the top-down camera. Tune it on CameraHolder > Top Down Camera, then save (Ctrl+S).", holder);
+    }
+
+    [MenuItem("Tools/Game Setup/Switch to First-Person Camera")]
+    public static void SwitchToFirstPerson()
+    {
+        GameObject holder = GameObject.Find("CameraHolder");
+        if (!holder) return;
+
+        Undo.SetCurrentGroupName("Switch to First-Person Camera");
+        int undoGroup = Undo.GetCurrentGroup();
+
+        foreach (var td in holder.GetComponents<TopDownCamera>()) SetEnabled(td, false);
+        foreach (var fp in holder.GetComponentsInChildren<PlayerCam>(true)) SetEnabled(fp, true);
+        foreach (var mc in holder.GetComponents<MoveCamera>()) SetEnabled(mc, true);
+        foreach (var sw in holder.GetComponents<CameraModeSwitcher>())
+        {
+            Undo.RecordObject(sw, "Switch to First-Person Camera");
+            sw.mouseLook = true;
+        }
+
+        Undo.CollapseUndoOperations(undoGroup);
+        EditorSceneManager.MarkSceneDirty(holder.scene);
+        Debug.Log("[Game Setup] Switched back to the first-person camera. Save the scene (Ctrl+S).", holder);
+    }
+
+    static void SetEnabled(Behaviour b, bool on)
+    {
+        Undo.RecordObject(b, "Switch Camera");
+        b.enabled = on;
+    }
+
     static void WireExistingRig()
     {
         GameObject holder = GameObject.Find("CameraHolder");

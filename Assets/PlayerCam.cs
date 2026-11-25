@@ -58,10 +58,24 @@ public class PlayerCam : MonoBehaviour
         orientation.rotation = Quaternion.Euler(0, yRotation, 0);
     }
 
+    // Switched on (e.g. by Camera Mode Switcher): capture the mouse for looking around
+    private void OnEnable()
+    {
+        menuOpen = false;
+        LockCursor();
+    }
+
+    // Switched off (e.g. back to the top-down camera): give the cursor back and close the menu
+    private void OnDisable()
+    {
+        menuOpen = false;
+        UnlockCursor();
+    }
+
     // Alt-Tab / clicking another window drops the lock; grab it again when the game regains focus
     private void OnApplicationFocus(bool hasFocus)
     {
-        if (hasFocus && !menuOpen) LockCursor();
+        if (hasFocus && !menuOpen && enabled) LockCursor();
     }
 
     private void SetMenuOpen(bool open)
