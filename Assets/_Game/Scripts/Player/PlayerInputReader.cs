@@ -17,6 +17,7 @@ using UnityEngine.InputSystem;
 ///  Right stick     Switch lock target  Q / E
 ///  RT / R2         Dragon shift        R
 ///  Start/Options   Pause               Escape
+///  D-pad Up        Interact            E  (E also = switch target right while locked on)
 ///
 /// Later you can move these into an .inputactions asset for player rebinding;
 /// nothing else in the project needs to change because everything reads from this class.
@@ -33,8 +34,9 @@ public class PlayerInputReader : MonoBehaviour
     public event Action<int> SwitchTarget;     // -1 left, +1 right
     public event Action DragonPressed;
     public event Action PausePressed;
+    public event Action InteractPressed;
 
-    InputAction move, attack, dodge, lockOn, switchTarget, targetLeftKey, targetRightKey, dragon, pause;
+    InputAction move, attack, dodge, lockOn, switchTarget, targetLeftKey, targetRightKey, dragon, pause, interact;
     readonly InputAction[] skills = new InputAction[4];
     readonly Action<InputAction.CallbackContext>[] skillHandlers = new Action<InputAction.CallbackContext>[4];
     bool stickFlicked;
@@ -59,6 +61,7 @@ public class PlayerInputReader : MonoBehaviour
         lockOn = Button("LockOn", "<Gamepad>/leftTrigger", "<Keyboard>/tab", "<Mouse>/rightButton");
         dragon = Button("Dragon", "<Gamepad>/rightTrigger", "<Keyboard>/r");
         pause = Button("Pause", "<Gamepad>/start", "<Keyboard>/escape");
+        interact = Button("Interact", "<Gamepad>/dpad/up", "<Keyboard>/e");
 
         switchTarget = new InputAction("SwitchTarget", InputActionType.Value, expectedControlType: "Vector2");
         switchTarget.AddBinding("<Gamepad>/rightStick");
@@ -86,6 +89,7 @@ public class PlayerInputReader : MonoBehaviour
         lockOn.performed += OnLockOn;
         dragon.performed += OnDragon;
         pause.performed += OnPause;
+        interact.performed += OnInteract;
         targetLeftKey.performed += OnTargetLeft;
         targetRightKey.performed += OnTargetRight;
         for (int i = 0; i < skills.Length; i++) skills[i].performed += skillHandlers[i];
@@ -99,6 +103,7 @@ public class PlayerInputReader : MonoBehaviour
         lockOn.performed -= OnLockOn;
         dragon.performed -= OnDragon;
         pause.performed -= OnPause;
+        interact.performed -= OnInteract;
         targetLeftKey.performed -= OnTargetLeft;
         targetRightKey.performed -= OnTargetRight;
         for (int i = 0; i < skills.Length; i++) skills[i].performed -= skillHandlers[i];
@@ -115,6 +120,7 @@ public class PlayerInputReader : MonoBehaviour
     void OnLockOn(InputAction.CallbackContext _) => LockOnPressed?.Invoke();
     void OnDragon(InputAction.CallbackContext _) => DragonPressed?.Invoke();
     void OnPause(InputAction.CallbackContext _) => PausePressed?.Invoke();
+    void OnInteract(InputAction.CallbackContext _) => InteractPressed?.Invoke();
     void OnTargetLeft(InputAction.CallbackContext _) => SwitchTarget?.Invoke(-1);
     void OnTargetRight(InputAction.CallbackContext _) => SwitchTarget?.Invoke(1);
 
@@ -131,7 +137,7 @@ public class PlayerInputReader : MonoBehaviour
     System.Collections.Generic.IEnumerable<InputAction> All()
     {
         yield return move; yield return attack; yield return dodge; yield return lockOn;
-        yield return switchTarget; yield return targetLeftKey; yield return targetRightKey; yield return dragon; yield return pause;
+        yield return switchTarget; yield return targetLeftKey; yield return targetRightKey; yield return dragon; yield return pause; yield return interact;
         foreach (var s in skills) yield return s;
     }
 }

@@ -25,11 +25,11 @@ public class TopDownCamera : MonoBehaviour
     [Range(-180f, 180f)] public float yaw = 0f;
 
     [Tooltip("How far the camera sits from the player.")]
-    [Range(3f, 60f)] public float distance = 16f;
+    [Range(0.5f, 60f)] public float distance = 16f;
 
     [Header("Lens")]
     [Tooltip("Lower = flatter, more 'top-down game' look (use with more Distance).")]
-    [Range(10f, 90f)] public float fieldOfView = 35f;
+    [Range(1f, 90f)] public float fieldOfView = 35f;
 
     [Tooltip("The Camera to apply Field Of View to. Left empty = the Camera on a child object.")]
     public Camera cam;
