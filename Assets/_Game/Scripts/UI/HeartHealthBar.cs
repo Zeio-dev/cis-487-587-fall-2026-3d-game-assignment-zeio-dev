@@ -68,7 +68,12 @@ public class HeartHealthBar : MonoBehaviour
         if (!health) return;
 
         int count = Mathf.Max(1, Mathf.CeilToInt(health.Max / healthPerHeart - 0.001f));
-        if (count != hearts.Count) SyncHearts(count);
+        if (count != hearts.Count)
+        {
+            int before = hearts.Count;
+            SyncHearts(count);
+            for (int i = before; i < count; i++) kick[i] = 1.5f;      // a brand-new heart pops in big
+        }
 
         int halves = CurrentHalves();
         if (halves != lastHalves) ShowHalves(halves);
@@ -107,7 +112,19 @@ public class HeartHealthBar : MonoBehaviour
         lastHalves = halves;
     }
 
-    float HeartX(int i) => i * (heartSize + spacing) + heartSize * 0.5f;
+    // hearts shrink to fit if there are more than the row has room for (e.g. after picking up heart containers)
+    float FitSize
+    {
+        get
+        {
+            float width = ((RectTransform)transform).rect.width;
+            int n = Mathf.Max(1, hearts.Count);
+            if (width <= 0f) return heartSize;
+            return Mathf.Min(heartSize, (width + spacing) / n - spacing);
+        }
+    }
+
+    float HeartX(int i) { float s = FitSize; return i * (s + spacing) + s * 0.5f; }
 
     void SyncHearts(int count)
     {
@@ -138,7 +155,7 @@ public class HeartHealthBar : MonoBehaviour
             var rt = img.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(heartSize, heartSize);
+            rt.sizeDelta = Vector2.one * FitSize;
             rt.anchoredPosition = new Vector2(HeartX(i), 0f);
         }
         System.Array.Resize(ref kick, hearts.Count);

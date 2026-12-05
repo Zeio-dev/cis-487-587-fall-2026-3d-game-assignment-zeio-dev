@@ -39,6 +39,14 @@ public class MiniMap : MonoBehaviour
     public Sprite enemySprite;
     public Color enemyColor = new Color(0.25f, 0.6f, 1f);
     [Min(4f)] public float enemyMarkerSize = 22f;
+    [Tooltip("Colour for bosses (anything in MiniMap.Tracked, e.g. the Cinder Warden).")]
+    public Color bossColor = new Color(1f, 0.55f, 0.1f);
+
+    /// <summary>Extra things to show as (bigger) markers. Bosses add themselves here.</summary>
+    public static readonly List<Transform> Tracked = new List<Transform>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => Tracked.Clear();
 
     [Header("Parts (set up by Game HUD)")]
     public RawImage mapImage;
@@ -127,21 +135,28 @@ public class MiniMap : MonoBehaviour
             float pxPerMetre = markerLayer.rect.width / (mapCam.orthographicSize * 2f);
             Quaternion toMap = Quaternion.Euler(0f, -yaw, 0f);
 
-            foreach (var e in EnemyAI.Active)
+            void Place(Transform e, Color color, float size)
             {
-                if (!e || !e.isActiveAndEnabled) continue;
-                Vector3 d = toMap * (e.transform.position - player.position);
+                Vector3 d = toMap * (e.position - player.position);
                 var pos = new Vector2(d.x, d.z) * pxPerMetre;
-                float edge = radius - enemyMarkerSize * 0.6f;
+                float edge = radius - size * 0.6f;
                 bool offMap = pos.magnitude > edge;
                 if (offMap) pos = pos.normalized * edge;
 
                 Image m = Marker(used++);
                 m.rectTransform.anchoredPosition = pos;
-                Color c = enemyColor;
-                if (offMap) c.a *= 0.55f;
-                m.color = c;
+                m.rectTransform.sizeDelta = Vector2.one * size;
+                m.rectTransform.localEulerAngles = new Vector3(0f, 0f, -(e.eulerAngles.y - yaw));
+                if (offMap) color.a *= 0.55f;
+                m.color = color;
             }
+
+            foreach (var e in EnemyAI.Active)
+                if (e && e.isActiveAndEnabled) Place(e.transform, enemyColor, enemyMarkerSize);
+            foreach (var r in Rockling.All)
+                if (r && r.isActiveAndEnabled) Place(r.transform, enemyColor, enemyMarkerSize);
+            foreach (var t in Tracked)
+                if (t && t.gameObject.activeInHierarchy) Place(t, bossColor, enemyMarkerSize * 1.5f);
         }
         for (int i = used; i < enemyMarkers.Count; i++) enemyMarkers[i].enabled = false;
     }

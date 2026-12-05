@@ -16,6 +16,7 @@ public struct HitInfo
 /// Shared HP component for the player and enemies.
 /// Other scripts (PlayerController, EnemyAI) listen to Damaged / Died and react.
 /// </summary>
+[AddComponentMenu("Combat/Health")]
 public class Health : MonoBehaviour
 {
     [SerializeField] float maxHealth = 100f;
@@ -61,6 +62,14 @@ public class Health : MonoBehaviour
             onDied?.Invoke();
         }
         return true;
+    }
+
+    /// <summary>Changes Max HP (e.g. from a boss's Inspector). Refill = also set current HP to the new max.</summary>
+    public void SetMaxHealth(float max, bool refill = true)
+    {
+        maxHealth = Mathf.Max(1f, max);
+        if (refill) Current = maxHealth;
+        else Current = Mathf.Min(Current, maxHealth);
     }
 
     public void Heal(float amount)

@@ -85,7 +85,7 @@ public class SkillButton : MonoBehaviour
     public bool TryUse()
     {
         if (!isActiveAndEnabled) return false;
-        if (!IsReady || (magic && magicCost > 0f && !magic.TrySpend(magicCost)))
+        if (!IsReady || (player && PlayerStun.IsStunnedNow(player.gameObject)) || (magic && magicCost > 0f && !magic.TrySpend(magicCost)))
         {
             deny = 1f;            // shake: not ready / not enough magic
             return false;
