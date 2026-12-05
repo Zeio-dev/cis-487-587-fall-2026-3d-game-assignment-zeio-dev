@@ -31,12 +31,47 @@ public class SealedGate : MonoBehaviour
 
     public bool IsOpen { get; private set; }
 
+    Vector3 closedPosition;
+    bool knowsClosed;
+
+    private void Awake()
+    {
+        closedPosition = transform.position;
+        knowsClosed = true;
+    }
+
     /// <summary>Opens the gate (does nothing if it's already open).</summary>
     public void Open()
     {
         if (IsOpen || !isActiveAndEnabled) return;
         IsOpen = true;
+        StopAllCoroutines();
         StartCoroutine(OpenRoutine());
+    }
+
+    /// <summary>Raises the gate back up and makes it solid again (e.g. to lock the player into a boss arena).</summary>
+    public void Close(float seconds = 0.7f)
+    {
+        if (!isActiveAndEnabled) return;
+        IsOpen = false;
+        StopAllCoroutines();
+        StartCoroutine(CloseRoutine(seconds));
+    }
+
+    IEnumerator CloseRoutine(float seconds)
+    {
+        if (!knowsClosed) yield break;
+        foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = true;
+        Vector3 from = transform.position;
+        if (shake > 0f) CameraShake.Shake(shake * 1.5f, seconds);
+        for (float t = 0f; t < seconds; t += Time.deltaTime)
+        {
+            transform.position = Vector3.LerpUnclamped(from, closedPosition, openCurve.Evaluate(t / seconds));
+            yield return null;
+        }
+        transform.position = closedPosition;
+        Bounds b = GateBounds();
+        if (sparkle) PlaceholderSparkle.Spawn(b.center, b.size);
     }
 
     IEnumerator OpenRoutine()

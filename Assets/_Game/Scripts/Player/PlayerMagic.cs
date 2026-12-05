@@ -39,6 +39,12 @@ public class PlayerMagic : MonoBehaviour
     public float Fraction => maxMagic > 0f ? currentMagic / maxMagic : 0f;
     public bool IsFull => currentMagic >= maxMagic;
 
+    /// <summary>While true (Player Ultimate active) spending magic costs nothing.</summary>
+    public bool Unlimited { get; set; }
+
+    /// <summary>Has at least this much magic (always true while Unlimited).</summary>
+    public bool Has(float amount) => Unlimited || currentMagic >= amount;
+
     public event Action<float> MagicChanged;
 
     // Smoothly animated value for the bar, so gains slide in instead of jumping
@@ -67,10 +73,25 @@ public class PlayerMagic : MonoBehaviour
     /// <summary>Spends magic if there's enough. Returns false (and spends nothing) if not.</summary>
     public bool TrySpend(float amount)
     {
+        if (Unlimited) return true;                 // ultimate active: magic is free
         if (amount > currentMagic) return false;
         currentMagic -= amount;
         Changed();
         return true;
+    }
+
+    /// <summary>
+    /// Takes up to 'amount' (for things that cost magic over time). Returns false once the meter is empty.
+    /// While Unlimited (ultimate active) nothing is taken.
+    /// </summary>
+    public bool Drain(float amount)
+    {
+        if (Unlimited) return true;
+        if (amount <= 0f) return currentMagic > 0f;
+        if (currentMagic <= 0f) return false;
+        currentMagic = Mathf.Max(0f, currentMagic - amount);
+        Changed();
+        return currentMagic > 0f;
     }
 
     void Changed()

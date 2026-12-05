@@ -38,7 +38,64 @@ public class PlayerMovement : MonoBehaviour
 
     [Header("Keybinds")]
     public KeyCode jumpKey = KeyCode.Space;
-    public KeyCode sprintKey = KeyCode.LeftShift;
+    [Tooltip("Left Shift is the shield / dodge button, so sprint is on Left Ctrl.")]
+    public KeyCode sprintKey = KeyCode.LeftControl;
+    [Tooltip("Movement keys: W forward, S backwards, A left, D right.")]
+    public KeyCode upKey = KeyCode.W;
+    public KeyCode downKey = KeyCode.S;
+    public KeyCode leftKey = KeyCode.A;
+    public KeyCode rightKey = KeyCode.D;
+    [Tooltip("Second set of movement keys (arrow keys). Set to None to turn off.")]
+    public KeyCode altUpKey = KeyCode.UpArrow;
+    public KeyCode altDownKey = KeyCode.DownArrow;
+    public KeyCode altLeftKey = KeyCode.LeftArrow;
+    public KeyCode altRightKey = KeyCode.RightArrow;
+
+    // scenes saved with the old arrow-key layout are switched to WASD once
+    [SerializeField, HideInInspector] int controlsVersion;
+    const int ControlsVersion = 2;
+
+    void UpgradeControls()
+    {
+        if (controlsVersion >= ControlsVersion) return;
+        controlsVersion = ControlsVersion;
+        if (upKey == KeyCode.UpArrow && downKey == KeyCode.DownArrow && leftKey == KeyCode.LeftArrow && rightKey == KeyCode.RightArrow)
+        { upKey = KeyCode.W; downKey = KeyCode.S; leftKey = KeyCode.A; rightKey = KeyCode.D; }
+    }
+
+    private void OnValidate() => UpgradeControls();
+
+    /// <summary>Is the player standing on the ground?</summary>
+    public bool IsGrounded => grounded;
+
+    static bool Key(KeyCode a, KeyCode b) => Input.GetKey(a) || (b != KeyCode.None && Input.GetKey(b));
+
+    /// <summary>The movement keys held right now (x = right, y = forward), each -1/0/1.</summary>
+    public Vector2 MoveKeys => new Vector2((Key(rightKey, altRightKey) ? 1f : 0f) - (Key(leftKey, altLeftKey) ? 1f : 0f),
+                                           (Key(upKey, altUpKey) ? 1f : 0f) - (Key(downKey, altDownKey) ? 1f : 0f));
+
+    /// <summary>True on the frame any movement key (either set) goes down (for Shift + direction dodges).</summary>
+    public bool MoveKeyDown
+    {
+        get
+        {
+            foreach (var k in new[] { upKey, downKey, leftKey, rightKey, altUpKey, altDownKey, altLeftKey, altRightKey })
+                if (k != KeyCode.None && Input.GetKeyDown(k)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>The movement keys turned into a world direction (relative to the camera's facing), or zero.</summary>
+    public Vector3 MoveDirection
+    {
+        get
+        {
+            Vector2 k = MoveKeys;
+            Transform o = orientation ? orientation : transform;
+            Vector3 d = o.forward * k.y + o.right * k.x; d.y = 0f;
+            return d.sqrMagnitude > 0.01f ? d.normalized : Vector3.zero;
+        }
+    }
 
     [Header("Ground Check")]
     [Tooltip("Height of the player's collider. The ground ray reaches half this + 0.2 below the Player's centre.")]
@@ -84,6 +141,10 @@ public class PlayerMovement : MonoBehaviour
         rb.freezeRotation = true;
 
         readyToJump = true;
+        UpgradeControls();
+
+        // older scenes saved Sprint on Left Shift, which is now the shield / dodge button
+        if (sprintKey == KeyCode.LeftShift) sprintKey = KeyCode.LeftControl;
 
         if (whatIsGround.value == 0)
         {
@@ -95,6 +156,7 @@ public class PlayerMovement : MonoBehaviour
 
     private void Update()
     {
+        if (PauseMenu.IsPaused) return;
         // ground check
         grounded = Physics.Raycast(transform.position, Vector3.down, playerHeight * 0.5f + 0.2f, whatIsGround);
 
@@ -113,8 +175,9 @@ public class PlayerMovement : MonoBehaviour
 
     private void MyInput()
     {
-        horizontalInput = Input.GetAxisRaw("Horizontal");
-        verticalInput = Input.GetAxisRaw("Vertical");
+        Vector2 keys = MoveKeys;            // arrow keys
+        horizontalInput = keys.x;
+        verticalInput = keys.y;
 
         // when to jump
         if (Input.GetKey(jumpKey) && readyToJump && grounded)

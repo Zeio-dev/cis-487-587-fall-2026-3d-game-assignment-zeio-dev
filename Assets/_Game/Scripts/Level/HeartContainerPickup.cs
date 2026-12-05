@@ -25,6 +25,13 @@ public class HeartContainerPickup : MonoBehaviour
     [Min(0f)] public float appearDelay = 0f;
 
     [Header("Look")]
+    [Tooltip("The picture that gets extruded into the 3D heart. Empty = the HUD's heart PNG " +
+             "(Assets/_Game/UI/Art/Placeholders/Heart_Full.png), so changing that PNG changes this heart too.")]
+    public Sprite heartImage;
+    [Tooltip("How thick the extruded heart is, in pixels of the image.")]
+    [Range(1f, 12f)] public float thicknessPixels = 4f;
+    [Tooltip("How much the heart glows in its own colours.")]
+    [Range(0f, 2f)] public float selfGlow = 0.35f;
     [Tooltip("Size of the heart (metres).")]
     [Min(0.1f)] public float size = 1.2f;
     [Tooltip("Height it floats at.")]
@@ -46,12 +53,28 @@ public class HeartContainerPickup : MonoBehaviour
     bool collected;
 
     /// <summary>Spawns a heart pickup at a ground position (rises up out of a sparkle).</summary>
-    public static HeartContainerPickup Drop(Vector3 groundPos)
+    public static HeartContainerPickup Drop(Vector3 groundPos, Sprite image = null)
     {
         var go = new GameObject("Heart Container");
         go.transform.position = groundPos;
-        return go.AddComponent<HeartContainerPickup>();
+        var h = go.AddComponent<HeartContainerPickup>();
+        if (image) h.heartImage = image;
+        return h;
     }
+
+    /// <summary>The HUD's heart PNG (in the Editor), or the same pixel heart made in code (in a build).</summary>
+    public static Sprite DefaultHeartImage()
+    {
+#if UNITY_EDITOR
+        var png = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(HudArt.Folder + "/Heart_Full.png");
+        if (png) return png;
+#endif
+        return HudArt.HeartFull;
+    }
+
+#if UNITY_EDITOR
+    private void Reset() => heartImage = DefaultHeartImage();
+#endif
 
     private void Start()
     {
@@ -63,13 +86,14 @@ public class HeartContainerPickup : MonoBehaviour
 
     void Appear()
     {
-        // the heart itself: the same pixel heart as the HUD, as a spinning billboard-style sprite
+        // the heart itself: the heart PNG extruded into a thick pixel-art slab
+        if (!heartImage) heartImage = DefaultHeartImage();
         var v = new GameObject("Heart");
         v.transform.SetParent(transform, false);
-        var sr = v.AddComponent<SpriteRenderer>();
-        sr.sprite = HudArt.HeartFull;
-        float px = sr.sprite.rect.width / sr.sprite.pixelsPerUnit;
-        baseScale = Vector3.one * (size / Mathf.Max(px, 0.001f));
+        v.AddComponent<MeshFilter>().sharedMesh = ExtrudedSprite.Mesh(heartImage, thicknessPixels);
+        var mr = v.AddComponent<MeshRenderer>();
+        mr.sharedMaterial = ExtrudedSprite.Material(heartImage, selfGlow);
+        baseScale = Vector3.one * size;
         v.transform.localScale = baseScale;
         visual = v.transform;
 

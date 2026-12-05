@@ -23,7 +23,7 @@ public class CameraModeSwitcher : MonoBehaviour
 
     private void Update()
     {
-        if (toggleKey != KeyCode.None && Input.GetKeyDown(toggleKey))
+        if (toggleKey != KeyCode.None && !PauseMenu.IsPaused && Input.GetKeyDown(toggleKey))
         {
             mouseLook = !mouseLook;
             Apply();

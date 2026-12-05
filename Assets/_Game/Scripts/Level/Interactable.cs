@@ -37,7 +37,14 @@ public class Interactable : MonoBehaviour
     public virtual string Prompt => promptText;
 
     /// <summary>False = ignored by the player (e.g. already used).</summary>
-    public virtual bool CanInteract => isActiveAndEnabled && !(singleUse && used);
+    public virtual bool CanInteract => isActiveAndEnabled && !(singleUse && used) && DoesSomething;
+
+    /// <summary>
+    /// False for a plain Interactable with nothing hooked up (no On Interact calls, no sound). Such a leftover would
+    /// otherwise grab the E press from a real one on the same object (e.g. the Key Pickup on Key_Gold) and do nothing.
+    /// </summary>
+    public bool DoesSomething =>
+        GetType() != typeof(Interactable) || interactSound || (onInteract != null && onInteract.GetPersistentEventCount() > 0);
 
     /// <summary>The point range is measured from.</summary>
     public virtual Vector3 InteractPosition => transform.position;

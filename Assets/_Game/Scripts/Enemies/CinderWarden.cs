@@ -18,7 +18,7 @@ using UnityEngine.Events;
 [RequireComponent(typeof(Health), typeof(CinderWardenRig))]
 [AddComponentMenu("Enemies/Cinder Warden")]
 [DefaultExecutionOrder(-50)]   // checks/repairs its model before the rig reads it
-public partial class CinderWarden : MonoBehaviour
+public partial class CinderWarden : MonoBehaviour, IStunnable
 {
     public enum State { Dormant, Chase, Search, Return, Windup, Strike, Recover, Dead, Hidden, Rising }
     enum Kind { Punch, Rocks, Quake }
@@ -162,10 +162,18 @@ public partial class CinderWarden : MonoBehaviour
     [Header("When defeated")]
     [Tooltip("Gates that open when it's defeated (sink into the floor). Empty = the object named Gate_BossEntrance.")]
     public List<GameObject> gatesToOpen = new List<GameObject>();
+    [Tooltip("Off = opens no gates at all when defeated (e.g. a copy summoned by the Abyss Drake).")]
+    public bool openGatesOnDeath = true;
     [Tooltip("Drop a heart container: picking it up adds a heart to the player's health (and the heart bar).")]
     public bool dropHeart = true;
     [Tooltip("Seconds after death before the heart appears (it sinks away first).")]
     [Min(0f)] public float heartDropDelay = 3f;
+    [Tooltip("Picture extruded into the 3D heart it drops. Filled in with the HUD's heart PNG automatically.")]
+    public Sprite heartImage;
+    [Tooltip("Defeating it fills the player's ultimate gauge completely.")]
+    public bool fillsUltimate = true;
+    [Tooltip("Crystals it drops (red = health, blue = magic).")]
+    [Range(0, 10)] public int crystalDrops = 3;
 
     [Header("Events")]
     public UnityEvent onSpotPlayer;
@@ -296,6 +304,15 @@ public partial class CinderWarden : MonoBehaviour
 
     private void OnValidate()
     {
+#if UNITY_EDITOR
+        if (!heartImage && dropHeart)
+            UnityEditor.EditorApplication.delayCall += () =>
+            {
+                if (!this || heartImage) return;
+                heartImage = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(HudArt.Folder + "/Heart_Full.png");
+                if (heartImage) UnityEditor.EditorUtility.SetDirty(this);
+            };
+#endif
         var h = GetComponent<Health>();
         if (h && !Mathf.Approximately(h.Max, maxHealth))
         {
@@ -440,6 +457,7 @@ public partial class CinderWarden : MonoBehaviour
         if (state == State.Dead) { Sink(); return; }
         if (!player) return;
         if (!playerHealth) playerHealth = player.GetComponent<Health>();   // the HUD may add it later
+        if (Time.time < stunnedUntil) return;                              // stunned: frozen
         float dt = Time.deltaTime;
 
         canSeePlayer = LookForPlayer();
@@ -761,6 +779,7 @@ public partial class CinderWarden : MonoBehaviour
         if (d.magnitude > q.radius + 0.5f || Mathf.Abs(dy) > 4f) return;
         if (q.jumpToDodge && !PlayerGrounded()) return;          // jumped over the shockwave
 
+        PlayerDefense.BreakShieldOf(player.gameObject);          // a raised shield shatters instantly
         HitPlayer(q.damage, q.knockback);
         if (q.stunSeconds > 0f) PlayerStun.On(player.gameObject).Stun(q.stunSeconds);
     }
@@ -852,8 +871,21 @@ public partial class CinderWarden : MonoBehaviour
     }
 
     // ===================================================================== reactions
+    float stunnedUntil;
+
+    /// <summary>Frozen in place for this many seconds (e.g. the player's ultimate). Cancels its attack.</summary>
+    public void Stun(float seconds)
+    {
+        if (state == State.Dead || state == State.Hidden || state == State.Rising || seconds <= 0f) return;
+        stunnedUntil = Mathf.Max(stunnedUntil, Time.time + seconds);
+        ClearTelegraph();
+        rig.SetPose(CinderWardenRig.Pose.Idle);
+        if (state == State.Windup || state == State.Strike || state == State.Recover) state = State.Chase;
+    }
+
     void OnDamaged(HitInfo hit)
     {
+        if (hit.noFlinch && !Health.IsDead) return;      // burning: hurts, but doesn't count as a hit to react to
         rig.Flinch();
         if (player) { lastSeen = player.position; lastSeenTime = Time.time; }
         if (state == State.Dormant || state == State.Search || state == State.Return) Spot();   // hit = it knows where you are
@@ -888,14 +920,17 @@ public partial class CinderWarden : MonoBehaviour
         OpenGates();
         if (dropHeart)
         {
-            var heart = HeartContainerPickup.Drop(deathPos);
+            var heart = HeartContainerPickup.Drop(deathPos, heartImage);
             heart.appearDelay = heartDropDelay;
         }
+        if (fillsUltimate) PlayerUltimate.GiveFull();
+        if (crystalDrops > 0) LootCrystal.Roll(deathPos, 1f, crystalDrops);
         onDefeated?.Invoke();
     }
 
     void OpenGates()
     {
+        if (!openGatesOnDeath) return;
         var list = new List<GameObject>(gatesToOpen.FindAll(g => g));
         if (list.Count == 0)
         {

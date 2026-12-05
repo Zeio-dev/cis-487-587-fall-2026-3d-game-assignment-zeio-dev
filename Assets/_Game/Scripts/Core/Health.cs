@@ -10,6 +10,7 @@ public struct HitInfo
     public Vector3 knockback;   // world-space velocity applied to the victim
     public Vector3 point;       // where the hit landed (for VFX)
     public GameObject source;   // who dealt it
+    public bool noFlinch;       // damage over time (burning): hurts, but doesn't stagger / interrupt
 }
 
 /// <summary>
@@ -38,6 +39,12 @@ public class Health : MonoBehaviour
     float invulnerableUntil;
     public bool IsInvulnerable => Invulnerable || Time.time < invulnerableUntil;
 
+    /// <summary>On the player's side (e.g. Ice Chamber mirrors): the player's attacks and lock-on ignore it.</summary>
+    [HideInInspector] public bool friendly;
+
+    /// <summary>Optional: return true to block a hit completely (no damage, no knockback). Used by the player's shield.</summary>
+    public Func<HitInfo, bool> Blocker;
+
     void Awake() => Current = maxHealth;
 
     /// <summary>Used for dodge i-frames, post-hit mercy frames, etc.</summary>
@@ -50,6 +57,7 @@ public class Health : MonoBehaviour
     public bool TakeHit(HitInfo hit)
     {
         if (IsDead || IsInvulnerable) return false;
+        if (Blocker != null && Blocker(hit)) return false;     // e.g. the player's shield soaked it up
 
         Current = Mathf.Max(0f, Current - hit.damage);
         Damaged?.Invoke(hit);
@@ -70,6 +78,13 @@ public class Health : MonoBehaviour
         maxHealth = Mathf.Max(1f, max);
         if (refill) Current = maxHealth;
         else Current = Mathf.Min(Current, maxHealth);
+    }
+
+    /// <summary>Brings a dead (or living) owner back with this fraction of max HP (respawning).</summary>
+    public void Revive(float fraction = 1f)
+    {
+        IsDead = false;
+        Current = Mathf.Clamp(maxHealth * fraction, 1f, maxHealth);
     }
 
     public void Heal(float amount)

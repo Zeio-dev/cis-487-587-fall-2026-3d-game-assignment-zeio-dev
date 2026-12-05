@@ -11,8 +11,10 @@ using UnityEngine.Events;
 public class CrystalPickup : MonoBehaviour
 {
     [Header("Pickup")]
-    [Tooltip("How much magic this crystal adds.")]
-    [Min(0f)] public float magicAmount = 10f;
+    [Tooltip("How much magic this crystal restores (the gauge holds 100).")]
+    [Min(0f)] public float magicRestore = 25f;
+    [Tooltip("How much it fills the ultimate gauge (which holds 50).")]
+    [Min(0f)] public float ultimateFill = 15f;
 
     [Tooltip("How close (in metres, ignoring height) the player must get to collect it.")]
     [Min(0.1f)] public float collectRadius = 1.2f;
@@ -41,6 +43,7 @@ public class CrystalPickup : MonoBehaviour
 
     Transform player;
     PlayerMagic magic;
+    PlayerUltimate ultimate;
     Vector3 homePos;
     Vector3 baseScale;
     float bobOffset;
@@ -64,6 +67,7 @@ public class CrystalPickup : MonoBehaviour
         {
             player = p.transform;
             magic = PlayerMagic.On(p);
+            ultimate = PlayerUltimate.On(p);
         }
         else Debug.LogWarning($"{name}: couldn't find the player (tag it 'Player').", this);
     }
@@ -76,7 +80,7 @@ public class CrystalPickup : MonoBehaviour
         transform.position = homePos + Vector3.up * (Mathf.Sin(Time.time * bobSpeed + bobOffset) * bobHeight);
 
         if (!player || !magic) return;
-        if (magic.IsFull && !collectWhenFull) return;
+        if (magic.IsFull && !collectWhenFull && (!ultimate || ultimate.IsFull || ultimate.IsActive || ultimateFill <= 0f)) return;
 
         Vector3 d = player.position - homePos;
         if (Mathf.Abs(d.y) > 2.5f) return;          // on a different floor / jumping way over it
@@ -90,7 +94,8 @@ public class CrystalPickup : MonoBehaviour
         flyT = 0f;
         flyFrom = transform.position;
 
-        magic.Add(magicAmount);
+        magic.Add(magicRestore);
+        if (ultimate) ultimate.Add(ultimateFill);
 
         if (collectSound) AudioSource.PlayClipAtPoint(collectSound, homePos, collectVolume);
         GameObject fx = null;

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
@@ -8,7 +8,8 @@ using UnityEngine.UI;
 /// Add Component > UI > Game HUD. It creates (and saves in the scene, so you can move/resize/restyle it):
 ///   - Portrait (bottom-left)         - drag your character picture into Portrait > Picture
 ///   - Status Panel: hearts + segmented magic meter under the portrait
-///   - Skills: three round skill buttons (bottom-right), keys 1 / 2 / 3
+///   - Skills: three round skill buttons (bottom-right): the ultimate abilities, keys 1 / 2 / 3
+///   - (while playing) control tips that pop up as the battle goes on, and the Esc pause menu with all controls
 ///   - Mini Map (top-right) with a menu button that zooms the map in/out
 /// Placeholder art lives in Assets/_Game/UI/Art/Placeholders: swap sprites on the Images / components,
 /// or overwrite those PNGs with your own art of the same name.
@@ -25,7 +26,9 @@ public class GameHud : MonoBehaviour
     public SkillButton[] skills = new SkillButton[0];
     public MiniMap miniMap;
 
-    static readonly string[] PartNames = { "Portrait", "Status Panel", "Skills", "Mini Map" };
+    public UltimateMeterBar ultimateMeter;
+
+    static readonly string[] PartNames = { "Portrait", "Status Panel", "Ultimate Meter", "Skills", "Mini Map" };
 
     static readonly (string name, float cost, float cooldown, Color color)[] DefaultSkills =
     {
@@ -37,6 +40,14 @@ public class GameHud : MonoBehaviour
     private void Awake()
     {
         if (!transform.Find("Status Panel")) Build();   // e.g. added from code at runtime
+        else if (!transform.Find("Ultimate Meter")) { BuildUltimate(); ultimateMeter = GetComponentInChildren<UltimateMeterBar>(true); }  // HUDs made before the ultimate existed
+        if (Application.isPlaying)
+        {
+            ControlHints.Ensure(transform);    // control tips that pop up as the battle goes on
+            DeathScreen.Ensure(transform);     // "YOU DIED" + respawn prompt
+            ExitScreen.Ensure(transform);      // shown after the exit portal (your PNG)
+            PauseMenu.Ensure(transform);       // Esc: pause + the full controls list (made last: drawn on top)
+        }
     }
 
 #if UNITY_EDITOR
@@ -90,12 +101,14 @@ public class GameHud : MonoBehaviour
 
         if (!transform.Find("Portrait")) BuildPortrait();
         if (!transform.Find("Status Panel")) BuildStatusPanel(health, magic);
+        if (!transform.Find("Ultimate Meter")) BuildUltimate();
         if (!transform.Find("Skills")) BuildSkills();
         if (!transform.Find("Mini Map")) BuildMiniMap();
 
         portrait = Find<Image>("Portrait/Picture");
         hearts = GetComponentInChildren<HeartHealthBar>(true);
         magicMeter = GetComponentInChildren<MagicMeterBar>(true);
+        ultimateMeter = GetComponentInChildren<UltimateMeterBar>(true);
         skills = GetComponentsInChildren<SkillButton>(true);
         miniMap = GetComponentInChildren<MiniMap>(true);
         Record(this);
@@ -151,6 +164,15 @@ public class GameHud : MonoBehaviour
         mb.Rebuild();
 
         Created(panel);
+    }
+
+    // third meter: a long bar just above the hearts / magic panel, right of the portrait
+    void BuildUltimate()
+    {
+        var root = Box("Ultimate Meter", transform, Vector2.zero, new Vector2(284, 150), new Vector2(376, 32));
+        var bar = root.gameObject.AddComponent<UltimateMeterBar>();
+        bar.Build();
+        Created(root);
     }
 
     void BuildSkills()

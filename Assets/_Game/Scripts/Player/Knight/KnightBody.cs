@@ -66,6 +66,16 @@ public class KnightBody : MonoBehaviour
     {
         if (!model) model = transform.Find("Knight Model");
         if (!model) Build();                       // added from code at runtime
+        else if (Application.isPlaying) AddPlayerParts();   // players built before newer parts existed
+    }
+
+    void AddPlayerParts()
+    {
+        if (!GetComponent<PlayerDefense>()) gameObject.AddComponent<PlayerDefense>();
+        if (!GetComponent<PlayerUltimate>()) gameObject.AddComponent<PlayerUltimate>();
+        if (!GetComponent<PlayerAbilities>()) gameObject.AddComponent<PlayerAbilities>();
+        if (!GetComponent<PlayerHeal>()) gameObject.AddComponent<PlayerHeal>();
+        if (!GetComponent<PlayerDeath>()) gameObject.AddComponent<PlayerDeath>();
     }
 
     [ContextMenu("Rebuild Knight")]
@@ -93,10 +103,19 @@ public class KnightBody : MonoBehaviour
         kb = KnightBounds(root);
         root.position += Vector3.up * (feet - kb.min.y);
 
+        // keep the sword a real-world size even if the hand bone it hangs from is scaled (imported rigs often are)
+        var sword = swordTip ? swordTip.parent : null;
+        if (sword && sword.parent) sword.localScale = Vector3.one * (root.lossyScale.y / Mathf.Max(sword.parent.lossyScale.x, 0.0001f));
+
         if (hideCapsule) HideCapsule();
 
         if (!GetComponent<KnightRig>()) Add<KnightRig>();
         if (!GetComponent<KnightCombat>()) Add<KnightCombat>();
+        if (!GetComponent<PlayerDefense>()) Add<PlayerDefense>();
+        if (!GetComponent<PlayerUltimate>()) Add<PlayerUltimate>();
+        if (!GetComponent<PlayerAbilities>()) Add<PlayerAbilities>();
+        if (!GetComponent<PlayerHeal>()) Add<PlayerHeal>();
+        if (!GetComponent<PlayerDeath>()) Add<PlayerDeath>();
         GetComponent<KnightRig>().model = root;
 
 #if UNITY_EDITOR
@@ -205,17 +224,7 @@ public class KnightBody : MonoBehaviour
             var hand = Joint("Hand_" + s, elbow, new Vector3(0f, -0.29f, 0f));
             Part(hand, LowPolyMesh.Box("K_Fist", new Vector3(0.08f, 0.09f, 0.09f), new Vector3(0, -0.045f, 0)), mDark);
 
-            if (side > 0)
-            {
-                // sword: built along +Y, turned so the blade points forward when the arm hangs down
-                var sword = Joint("Sword", hand, new Vector3(0f, -0.05f, 0f));
-                sword.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                Part(sword, LowPolyMesh.Prism("K_Grip", 6, 0.022f, 0.022f, 0.2f, new Vector3(0, -0.1f, 0)), mLeather);
-                Part(sword, LowPolyMesh.Ball("K_Pommel", 0.035f, Vector3.one, new Vector3(0, -0.12f, 0)), mTrim);
-                Part(sword, LowPolyMesh.Box("K_Guard", new Vector3(0.26f, 0.035f, 0.05f), new Vector2(0.7f, 1f), Vector2.one, new Vector3(0, 0.1f, 0)), mTrim);
-                Part(sword, LowPolyMesh.Blade("K_Blade", 0.9f, 0.07f, 0.018f, 0.14f, new Vector3(0, 0.115f, 0)), mBlade);
-                swordTip = Joint("SwordTip", sword, new Vector3(0f, 1.0f, 0f));
-            }
+            if (side > 0) BuildSword(hand, new Vector3(0f, -0.05f, 0f));
             else magicPoint = Joint("MagicPoint", hand, new Vector3(0f, -0.08f, 0.07f));
         }
 
@@ -247,6 +256,15 @@ public class KnightBody : MonoBehaviour
         go.name = customModel.name;
         go.transform.localPosition = Vector3.zero;
         go.transform.localRotation = Quaternion.Euler(0f, customModelYaw, 0f);
+
+        // a humanoid (e.g. Human Basic Motions' HumanM_Model): keep its Animator and play real animations
+        var anim = go.GetComponentInChildren<Animator>(true);
+        if (anim && anim.avatar && anim.avatar.isHuman)
+        {
+            SetUpHumanoid(go, anim);
+            return;
+        }
+
         foreach (var a in go.GetComponentsInChildren<Animator>(true))
         {
 #if UNITY_EDITOR
@@ -263,6 +281,40 @@ public class KnightBody : MonoBehaviour
         if (!swordTip || !magicPoint)
             Debug.LogWarning("[Knight Body] The custom model has no 'SwordTip' / 'MagicPoint' joint; attacks will use rough positions.", this);
         if (animeMaterials) AnimeMaterials(go);
+    }
+
+    void SetUpHumanoid(GameObject go, Animator anim)
+    {
+        anim.runtimeAnimatorController = null;
+        anim.applyRootMotion = false;
+
+        // sword in the right hand, magic point at the left hand (the rig lines the sword up when the game starts)
+        var rightHand = anim.GetBoneTransform(HumanBodyBones.RightHand);
+        var leftHand = anim.GetBoneTransform(HumanBodyBones.LeftHand);
+        if (rightHand) BuildSword(rightHand, Vector3.zero);
+        if (leftHand) magicPoint = Joint("MagicPoint", leftHand, Vector3.zero);
+
+        var loco = GetComponent<HumanoidLocomotion>();
+        if (!loco) loco = Add<HumanoidLocomotion>();
+        loco.animator = anim;
+#if UNITY_EDITOR
+        if (!Application.isPlaying) loco.FindPackClips(customModel.name.Contains("HumanF"));
+#endif
+    }
+
+    // the sword: built along +Y with the grip at the origin
+    void BuildSword(Transform parent, Vector3 localPos)
+    {
+        if (!mLeather) mLeather = Mat("Knight_Leather", leather, 0f, 0.25f);
+        if (!mTrim) mTrim = Mat("Knight_Trim", trim, 0.9f, 0.6f);
+        if (!mBlade) mBlade = Mat("Knight_Blade", blade, 0.95f, 0.8f);
+        var sword = Joint("Sword", parent, localPos);
+        sword.localRotation = Quaternion.Euler(90f, 0f, 0f);       // blade points forward when the arm hangs down
+        Part(sword, LowPolyMesh.Prism("K_Grip", 6, 0.022f, 0.022f, 0.2f, new Vector3(0, -0.1f, 0)), mLeather);
+        Part(sword, LowPolyMesh.Ball("K_Pommel", 0.035f, Vector3.one, new Vector3(0, -0.12f, 0)), mTrim);
+        Part(sword, LowPolyMesh.Box("K_Guard", new Vector3(0.26f, 0.035f, 0.05f), new Vector2(0.7f, 1f), Vector2.one, new Vector3(0, 0.1f, 0)), mTrim);
+        Part(sword, LowPolyMesh.Blade("K_Blade", 0.9f, 0.07f, 0.018f, 0.14f, new Vector3(0, 0.115f, 0)), mBlade);
+        swordTip = Joint("SwordTip", sword, new Vector3(0f, 1.0f, 0f));
     }
 
     // matte, soft materials using each imported material's colour (metal parts keep a little shine)

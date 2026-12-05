@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -6,12 +6,12 @@ using UnityEngine.InputSystem;
 /// Console-first input. Actions are built in code so nothing needs to be wired in the editor.
 ///
 ///  Gamepad (Xbox / PlayStation)        Keyboard + Mouse
-///  Left stick      Move                WASD / arrows
-///  X / Square      Attack (hold = Force Strike)   J / Left mouse
-///  A / Cross       Dodge roll          Space
-///  Y / Triangle    Skill 1             1
-///  B / Circle      Skill 2             2
-///  LB / L1         Skill 3             3
+///  Left stick      Move                W A S D (or arrows)
+///  X / Square      Attack (hold = Force Strike)   Left mouse (melee, read by Knight Combat)
+///  A / Cross       Dodge roll          Left Shift + direction (read by Player Defense)
+///  Y / Triangle    Skill 1 (Thunder)    1 (read by Player Abilities)
+///  B / Circle      Skill 2 (Fire Bolt)  2 (read by Player Abilities)
+///  LB / L1         Skill 3 (Ice Chamber) 3 (read by Player Abilities)
 ///  RB / R1         Skill 4             4
 ///  LT / L2         Lock-on toggle      Tab / Right mouse
 ///  Right stick     Switch lock target  Q / E
@@ -54,9 +54,10 @@ public class PlayerInputReader : MonoBehaviour
 
         attack = Button("Attack", "<Gamepad>/buttonWest", "<Keyboard>/j", "<Mouse>/leftButton");
         dodge = Button("Dodge", "<Gamepad>/buttonSouth", "<Keyboard>/space");
-        skills[0] = Button("Skill1", "<Gamepad>/buttonNorth", "<Keyboard>/1");
-        skills[1] = Button("Skill2", "<Gamepad>/buttonEast", "<Keyboard>/2");
-        skills[2] = Button("Skill3", "<Gamepad>/leftShoulder", "<Keyboard>/3");
+        // keyboard 1 / 2 / 3 are read by Player Abilities (binding them here too would fire each ability twice)
+        skills[0] = Button("Skill1", "<Gamepad>/buttonNorth");
+        skills[1] = Button("Skill2", "<Gamepad>/buttonEast");
+        skills[2] = Button("Skill3", "<Gamepad>/leftShoulder");
         skills[3] = Button("Skill4", "<Gamepad>/rightShoulder", "<Keyboard>/4");
         lockOn = Button("LockOn", "<Gamepad>/leftTrigger", "<Keyboard>/tab", "<Mouse>/rightButton");
         dragon = Button("Dragon", "<Gamepad>/rightTrigger", "<Keyboard>/r");

@@ -16,7 +16,7 @@ using UnityEngine.Events;
 /// </summary>
 [RequireComponent(typeof(Health), typeof(RocklingRig))]
 [AddComponentMenu("Enemies/Rockling")]
-public partial class Rockling : MonoBehaviour
+public partial class Rockling : MonoBehaviour, IStunnable
 {
     public enum State { Idle, Notice, Chase, Windup, Headbutt, Between, Rest, Stagger, Return, Dead, Rising }
 
@@ -119,6 +119,12 @@ public partial class Rockling : MonoBehaviour
     [Range(0, 40)] public int riseRockCount = 8;
     [Tooltip("Camera shake while it rises (0 = none).")]
     [Range(0f, 1f)] public float riseShake = 0.12f;
+
+    [Header("Rewards")]
+    [Tooltip("Ultimate gauge the player gains for defeating it.")]
+    [Min(0f)] public float ultimateReward = 5f;
+    [Tooltip("Chance (0-1) it drops a crystal (red = health, blue = magic).")]
+    [Range(0f, 1f)] public float crystalDropChance = 0.35f;
 
     [Header("Events")]
     public UnityEvent onSpotPlayer;
@@ -626,9 +632,22 @@ public partial class Rockling : MonoBehaviour
     }
 
     // ===================================================================== reactions
+    /// <summary>Frozen in place for this many seconds (e.g. the player's ultimate). Cancels its attack.</summary>
+    public void Stun(float seconds)
+    {
+        if (Health.IsDead || state == State.Rising || seconds <= 0f) return;
+        ClearTelegraph();
+        ReleaseSlot();
+        velocity = Vector3.zero;
+        state = State.Stagger;
+        timer = Mathf.Max(timer, seconds);
+        rig.SetPose(RocklingRig.Pose.Idle);
+    }
+
     void OnDamaged(HitInfo hit)
     {
         if (Health.IsDead) return;
+        if (hit.noFlinch) return;           // burning: hurts, but doesn't interrupt it
         rig.Flinch();
         knockVel = new Vector3(hit.knockback.x, 0f, hit.knockback.z) * knockbackTaken;
         velocity = Vector3.zero;
@@ -660,6 +679,8 @@ public partial class Rockling : MonoBehaviour
         if (bar) bar.SetEngaged(false, 0.3f);
         PlaceholderSparkle.Spawn(transform.position + Vector3.up * 0.4f, Vector3.one * 0.8f,
                                  new Color(0.45f, 0.4f, 0.36f), new Color(0.65f, 0.3f, 1f), 30);
+        PlayerUltimate.Give(ultimateReward);
+        LootCrystal.Roll(transform.position, crystalDropChance);
         onDefeated?.Invoke();
     }
 

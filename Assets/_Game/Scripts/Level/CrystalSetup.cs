@@ -17,8 +17,10 @@ public class CrystalSetup : MonoBehaviour
     public string namePrefix = "COLLECTIBLE_Crystal";
 
     [Header("Applied to every crystal")]
-    [Tooltip("Magic each crystal adds.")]
-    [Min(0f)] public float magicAmount = 10f;
+    [Tooltip("Magic each crystal restores (the gauge holds 100).")]
+    [Min(0f)] public float magicRestore = 25f;
+    [Tooltip("Ultimate gauge each crystal fills (the gauge holds 50).")]
+    [Min(0f)] public float ultimateFill = 15f;
     [Tooltip("How close the player must get to collect one.")]
     [Min(0.1f)] public float collectRadius = 1.2f;
     [Tooltip("Collect even when the gauge is full (magic wasted). Off = crystals wait until you need them.")]
@@ -58,12 +60,14 @@ public class CrystalSetup : MonoBehaviour
         foreach (var c in crystals)
         {
             var pickup = GetOrAdd<CrystalPickup>(c, runtime);
-            if (!Mathf.Approximately(pickup.magicAmount, magicAmount) ||
+            if (!Mathf.Approximately(pickup.magicRestore, magicRestore) ||
+                !Mathf.Approximately(pickup.ultimateFill, ultimateFill) ||
                 !Mathf.Approximately(pickup.collectRadius, collectRadius) ||
                 pickup.collectWhenFull != collectWhenFull)
             {
                 Record(pickup);
-                pickup.magicAmount = magicAmount;
+                pickup.magicRestore = magicRestore;
+                pickup.ultimateFill = ultimateFill;
                 pickup.collectRadius = collectRadius;
                 pickup.collectWhenFull = collectWhenFull;
             }

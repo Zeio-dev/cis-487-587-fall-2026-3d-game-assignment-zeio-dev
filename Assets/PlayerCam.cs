@@ -34,10 +34,15 @@ public class PlayerCam : MonoBehaviour
 
     private void Update()
     {
-        // Escape opens/closes the settings menu (and frees the cursor while it's open)
-        if (Input.GetKeyDown(KeyCode.Escape))
+        // With a Pause Menu in the scene, Esc belongs to it (its "Mouse Settings" button opens this window)
+        if (PauseMenu.Exists)
+        {
+            if (PauseMenu.IsPaused) return;
+        }
+        // Otherwise Escape opens/closes the settings menu (and frees the cursor while it's open)
+        else if (Input.GetKeyDown(KeyCode.Escape))
             SetMenuOpen(!menuOpen);
-        else if (!menuOpen && Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked)
+        if (!menuOpen && Input.GetMouseButtonDown(0) && Cursor.lockState != CursorLockMode.Locked)
             LockCursor(); // clicked back into the game after the lock was lost
 
         // Only look around while the cursor is captured, so moving the mouse
@@ -75,8 +80,14 @@ public class PlayerCam : MonoBehaviour
     // Alt-Tab / clicking another window drops the lock; grab it again when the game regains focus
     private void OnApplicationFocus(bool hasFocus)
     {
-        if (hasFocus && !menuOpen && enabled) LockCursor();
+        if (hasFocus && !menuOpen && enabled && !PauseMenu.IsPaused) LockCursor();
     }
+
+    /// <summary>Is the mouse settings window showing?</summary>
+    public bool SettingsOpen => menuOpen;
+
+    /// <summary>Opens / closes the mouse settings window (the Pause Menu's "Mouse Settings" button).</summary>
+    public void ShowSettings(bool open) => SetMenuOpen(open);
 
     private void SetMenuOpen(bool open)
     {
@@ -90,7 +101,7 @@ public class PlayerCam : MonoBehaviour
             PlayerPrefs.SetFloat(PrefSensX, sensX);
             PlayerPrefs.SetFloat(PrefSensY, sensY);
             PlayerPrefs.Save();
-            LockCursor();
+            if (!PauseMenu.IsPaused) LockCursor();   // paused: the cursor stays free for the menu
         }
     }
 
@@ -125,7 +136,7 @@ public class PlayerCam : MonoBehaviour
             sensY = defaultSensY;
             linkAxes = Mathf.Approximately(sensX, sensY);
         }
-        if (GUILayout.Button("Resume (Esc)"))
+        if (GUILayout.Button(PauseMenu.Exists ? "Back" : "Resume (Esc)"))
             SetMenuOpen(false);
         GUILayout.EndHorizontal();
 
