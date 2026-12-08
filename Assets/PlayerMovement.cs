@@ -36,10 +36,23 @@ public class PlayerMovement : MonoBehaviour
 
     bool readyToJump;
 
+    [Header("Flash step (tap Left Shift + a direction)")]
+    [Tooltip("How far the flash step dodge goes (metres). Walls cut it short.")]
+    [Range(1f, 15f)] public float dodgeDistance = 5f;
+    [Tooltip("Seconds the flash step takes. Tiny = it looks instant.")]
+    [Range(0.03f, 0.4f)] public float dodgeTime = 0.08f;
+    [Tooltip("A Shift press shorter than this is a tap (= flash step). Held longer = sprint.")]
+    [Range(0.08f, 0.5f)] public float tapTime = 0.2f;
+    [Tooltip("Seconds before you can flash step again.")]
+    [Range(0f, 2f)] public float dodgeCooldown = 0.35f;
+
     [Header("Keybinds")]
     public KeyCode jumpKey = KeyCode.Space;
-    [Tooltip("Left Shift is the shield / dodge button, so sprint is on Left Ctrl.")]
+    [Tooltip("Holding Left Shift while moving also sprints (a quick tap is the flash step). This is an extra sprint key.")]
     public KeyCode sprintKey = KeyCode.LeftControl;
+
+    /// <summary>Set by Player Defense while Shift is held with a direction: sprint.</summary>
+    public bool ExternalSprint { get; set; }
     [Tooltip("Movement keys: W forward, S backwards, A left, D right.")]
     public KeyCode upKey = KeyCode.W;
     public KeyCode downKey = KeyCode.S;
@@ -207,7 +220,7 @@ public class PlayerMovement : MonoBehaviour
     private void StateHandler()
     {
         // Mode - Sprinting
-        if (grounded && Input.GetKey(sprintKey))
+        if (grounded && (Input.GetKey(sprintKey) || ExternalSprint))
         {
             state = MovementState.sprinting;
             moveSpeed = sprintSpeed;

@@ -97,11 +97,11 @@ public class BossArenaLock : MonoBehaviour
         if (!boss) boss = SpawnStandIn();
         if (boss) boss.Died += OnBossDied;
 
-        // dark arena (only the braziers and the magic circle glow) and a black, red-eyed drake
-        if (!FindAnyObjectByType<ArenaDarkness>())
+        // radiant royal hall (white marble, gold emblem, soft white light) and a black, red-eyed drake
+        if (!FindAnyObjectByType<ArenaRadiance>())
         {
-            var dark = gameObject.AddComponent<ArenaDarkness>();
-            dark.arenaFloor = arenaFloor;
+            var radiance = gameObject.AddComponent<ArenaRadiance>();
+            radiance.arenaFloor = arenaFloor;
         }
         if (boss)
         {

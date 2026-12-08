@@ -88,6 +88,8 @@ public class AbyssDrakeAI : MonoBehaviour
     [Min(0.5f)] public float meteorRadius = 2.2f;
     [Tooltip("How far around the player meteors scatter.")]
     [Min(0f)] public float meteorSpread = 6f;
+    [Tooltip("Chance each meteor leaves a crystal where it lands (red = health, blue = magic; more red when you're hurt).")]
+    [Range(0f, 1f)] public float meteorDropChance = 0.35f;
 
     [Header("Teleport")]
     [Min(0.05f)] public float vanishSeconds = 0.4f;
@@ -104,9 +106,16 @@ public class AbyssDrakeAI : MonoBehaviour
     [Tooltip("Seconds of warning (light gathering at its mouth) before it fires.")]
     [Min(0f)] public float whiteOrbWarning = 0.3f;
     [Min(0f)] public float bindSeconds = 5f;
-    [Min(1f)] public float shadowHealth = 80f;
-    [Tooltip("Damage per sword slash, in hearts.")]
-    [Min(0f)] public float shadowHearts = 1f;
+    [Tooltip("The shadow's health. 0 = the same as the player's max health.")]
+    [Min(0f)] public float shadowHealth = 0f;
+    [Tooltip("Rocklings raised in the arena when the shadow appears (it absorbs them to heal).")]
+    [Range(0, 12)] public int rocklingsWithShadow = 6;
+    [Tooltip("While the shadow lives, more Rocklings rise whenever fewer than this are left.")]
+    [Range(0, 12)] public int rocklingsKeepAlive = 4;
+    [Tooltip("How many rise in each new wave.")]
+    [Range(0, 12)] public int rocklingsWhenHungry = 4;
+    [Tooltip("Seconds between waves (a hungry shadow with none left to absorb gets one right away).")]
+    [Min(1f)] public float rocklingRefillSeconds = 10f;
 
     [Header("Phase 2 summons")]
     [Tooltip("Cinder Wardens summoned when phase 2 starts (copies of the one in the scene).")]
@@ -188,6 +197,7 @@ public class AbyssDrakeAI : MonoBehaviour
     {
         if (!player) { var p = HudUtil.FindPlayer(); if (p) { player = p.transform; playerHealth = p.GetComponent<Health>(); } return; }
         if (health && health.IsDead) return;
+        if (FightOn) RescueFallenPlayer();
 
         if (FightOn && brain == null) brain = StartCoroutine(Brain());
         else if (!FightOn && brain != null)
@@ -240,6 +250,13 @@ public class AbyssDrakeAI : MonoBehaviour
             else if (!kill) Destroy(w.gameObject);
         }
         summoned.Clear();
+        foreach (var r in rocklings)
+        {
+            if (!r) continue;
+            if (kill && r.Health && !r.Health.IsDead) r.Health.TakeHit(new HitInfo { damage = r.Health.Max * 10f, noFlinch = true });
+            else if (!kill) Destroy(r.gameObject);
+        }
+        rocklings.Clear();
     }
 
     // ===================================================================== brain
@@ -387,7 +404,7 @@ public class AbyssDrakeAI : MonoBehaviour
                 p = (i % 3 == 0 ? centre : player.position) + new Vector3(o.x, 0f, o.y);
             }
             p = EnemyFinder.Ground(ClampToArena(p, 1f), 3f, 10f);
-            AbyssMeteor.Drop(p, meteorRadius, ph.meteorWarning, ph.meteorFall, hp, health);
+            AbyssMeteor.Drop(p, meteorRadius, ph.meteorWarning, ph.meteorFall, hp, health, meteorDropChance);
             yield return new WaitForSeconds(ph.meteorInterval);
         }
         yield return Rear(0f, 0.5f);
@@ -430,7 +447,68 @@ public class AbyssDrakeAI : MonoBehaviour
     void SpawnShadow(Vector3 at)
     {
         if (!health || health.IsDead || !player) return;
-        shadow = ShadowDouble.Spawn(player.gameObject, at, shadowHealth, HeartHp() * shadowHearts, centre, arenaRadius);
+        shadow = ShadowDouble.Spawn(player.gameObject, at, shadowHealth, centre, arenaRadius);
+        StartCoroutine(FeedShadow());
+    }
+
+    // ===================================================================== rocklings for the shadow to absorb
+    readonly List<Rockling> rocklings = new List<Rockling>();
+
+    /// <summary>Raises Rocklings around the arena while the shadow lives, so it has something to drain.</summary>
+    IEnumerator FeedShadow()
+    {
+        yield return new WaitForSeconds(1.5f);
+        for (int i = 0; i < rocklingsWithShadow; i++) SpawnRockling();
+        float next = Time.time + rocklingRefillSeconds, nextStarving = 0f;
+        while (shadow && shadow.Health && !shadow.Health.IsDead)
+        {
+            rocklings.RemoveAll(r => !r || !r.gameObject.activeInHierarchy || (r.Health && r.Health.IsDead));
+            bool starving = shadow.Hungry && rocklings.Count == 0 && Time.time >= nextStarving;
+            if (starving || (rocklings.Count < rocklingsKeepAlive && Time.time >= next))
+            {
+                next = Time.time + rocklingRefillSeconds;
+                nextStarving = Time.time + 3f;
+                for (int i = 0; i < rocklingsWhenHungry; i++) SpawnRockling();
+            }
+            yield return new WaitForSeconds(0.5f);
+        }
+    }
+
+    void SpawnRockling()
+    {
+        Rockling settings = null;
+        GameObject template = null;
+        var spawner = FindAnyObjectByType<EnemySpawner>(FindObjectsInactive.Include);
+        if (spawner && spawner.enemy) { template = spawner.enemy; settings = spawner.rocklingSettings; }
+        if (!template)
+        {
+            var any = FindAnyObjectByType<Rockling>(FindObjectsInactive.Include);
+            if (any) { template = any.gameObject; settings = any; }
+        }
+        if (!template) { Debug.LogWarning("[Abyss Drake] No Rockling in the scene to raise for the shadow to absorb.", this); return; }
+
+        Vector2 c = Random.insideUnitCircle * (arenaRadius * 0.7f);
+        Vector3 pos = EnemyFinder.Ground(centre + new Vector3(c.x, 0f, c.y));
+        Vector3 look = player ? Flat(player.position - pos) : Vector3.forward;
+        Quaternion rot = look.sqrMagnitude > 0.01f ? Quaternion.LookRotation(look) : Quaternion.identity;
+
+        bool wasActive = template.activeSelf;
+        template.SetActive(false);                       // copies wake up only once they're set up
+        var go = Instantiate(template, pos, rot);
+        template.SetActive(wasActive);
+        go.name = template.name;
+
+        Rockling r = go.GetComponent<Rockling>();
+        if (!r) { r = Rockling.BuildAround(go, settings, pos, rot); }
+        else
+        {
+            if (settings && settings != r) r.CopySettingsFrom(settings);
+            go.SetActive(true);
+        }
+        if (!r) return;
+        r.RiseFromFloor();
+        r.Alert();
+        rocklings.Add(r);
     }
 
     // ===================================================================== phase 2 summons
@@ -518,10 +596,13 @@ public class AbyssDrakeAI : MonoBehaviour
             Vector3 face = Flat(player.position - to);
             if (face.sqrMagnitude > 0.01f) yaw = Quaternion.LookRotation(face).eulerAngles.y;
         }
-        Show(true);
+        // reappear with the hitbox still OFF: a body growing around the player would shove them through the floor
+        Show(true, colliders: false);
+        if (health) health.Invulnerable = true;
         transform.localScale = baseScale * 0.05f;
         DarkBurst(BodyBounds());
         ShockwaveRing.Spawn(to + Vector3.up * 0.05f, 5f, Purple, 0.5f);
+        KnockPlayerOut();                                  // caught where it lands: blasted back, not swallowed
         for (float t = 0f; t < vanishSeconds; t += Time.deltaTime)
         {
             float k = t / vanishSeconds;
@@ -529,8 +610,68 @@ public class AbyssDrakeAI : MonoBehaviour
             yield return null;
         }
         transform.localScale = baseScale;
+
+        // only turn the hitbox back on once the player is clear of it
+        for (float t = 0f; t < 1.5f && PlayerInFootprint(); t += Time.deltaTime)
+        {
+            if (!PlayerLaunch.IsFlying(player.gameObject)) KnockPlayerOut();
+            yield return null;
+        }
+        foreach (var c in GetComponents<Collider>()) c.enabled = true;
         if (health) health.Invulnerable = false;
         turning = true;
+    }
+
+    // ----- keeping the player out of the drake's body
+    float FootprintRadius()
+    {
+        float r = 2.5f;
+        if (TryGetComponent(out BoxCollider box))
+        {
+            Vector3 size = Vector3.Scale(box.size, baseScale);
+            r = Mathf.Max(size.x, size.z) * 0.5f;
+        }
+        return r + 0.6f;                                   // + the player's own width
+    }
+
+    Vector3 FootprintCentre()
+    {
+        if (!TryGetComponent(out BoxCollider box)) return transform.position;
+        Vector3 c = transform.position + transform.rotation * Vector3.Scale(box.center, baseScale);
+        c.y = transform.position.y;
+        return c;
+    }
+
+    bool PlayerInFootprint()
+    {
+        if (!player) return false;
+        Vector3 d = player.position - FootprintCentre();
+        return d.y > -2f && d.y < FxUtil.TopOf(transform) + 1f && Flat(d).magnitude < FootprintRadius();
+    }
+
+    void KnockPlayerOut()
+    {
+        if (!player || !PlayerInFootprint() || PlayerDeath.On(player.gameObject).IsDead) return;
+        PlaceholderSparkle.Spawn(player.position + Vector3.up, new Vector3(1.2f, 1.6f, 1.2f), Purple, Color.white, 30);
+        PlayerLaunch.Launch(player.gameObject, FootprintCentre(), FootprintRadius() + 3.5f, 0f, centre, arenaRadius);
+    }
+
+    /// <summary>Safety net: a player who somehow drops below the arena floor is put back on it, away from the drake.</summary>
+    void RescueFallenPlayer()
+    {
+        if (!player) return;
+        if (player.position.y > centre.y - 4f || Flat(player.position - centre).magnitude > arenaRadius + 3f) return;
+        Vector3 away = Flat(centre - transform.position);
+        if (away.sqrMagnitude < 0.01f) away = Vector3.forward;
+        Vector3 spot = centre + away.normalized * arenaRadius * 0.4f;
+        spot = EnemyFinder.Ground(spot + Vector3.up * 3f, 1f, 8f);
+        if (player.TryGetComponent(out Rigidbody rb))
+        {
+            if (!rb.isKinematic) rb.linearVelocity = Vector3.zero;
+            rb.position = spot + Vector3.up * 1.1f;
+        }
+        player.position = spot + Vector3.up * 1.1f;
+        PlaceholderSparkle.Spawn(spot + Vector3.up, new Vector3(1.2f, 2f, 1.2f), Purple, Color.white, 40);
     }
 
     void Show(bool on, bool colliders = true)
@@ -593,9 +734,33 @@ public class AbyssDrakeAI : MonoBehaviour
     }
 }
 
+/// <summary>The drake's orbs and meteors hurting the lesser enemies caught in them.</summary>
+public static class AbyssDanger
+{
+    /// <summary>
+    /// Damages every lesser enemy in a radius and shoves them out from the centre.
+    /// Not the drake itself, and not its shadow double (the drake's magic doesn't touch it).
+    /// </summary>
+    public static void HitEnemies(Vector3 centre, float radius, float damage, float push, Health owner, HashSet<Health> already = null)
+    {
+        foreach (var h in EnemyFinder.InRadius(centre + Vector3.up * 0.5f, radius))
+        {
+            if (h == owner || h.GetComponent<ShadowDouble>() || (already != null && !already.Add(h))) continue;
+            Vector3 dir = h.transform.position - centre; dir.y = 0f;
+            dir = dir.sqrMagnitude > 0.01f ? dir.normalized : Random.insideUnitSphere.normalized;
+            h.TakeHit(new HitInfo
+            {
+                damage = damage, poiseDamage = damage, knockback = (dir + Vector3.up * 0.3f) * push,
+                point = h.transform.position, source = owner ? owner.gameObject : null
+            });
+        }
+    }
+}
+
 /// <summary>A black-purple glowing orb: arcs to a spot, lands, pulses, then swells into a dome that flings the player.</summary>
 public class AbyssOrb : MonoBehaviour
 {
+    readonly HashSet<Health> struck = new HashSet<Health>();
     Vector3 from, to;
     float flight, radius, fuse, grow, damage, fling, stun, arenaRadius;
     Vector3 arenaCentre;
@@ -683,6 +848,7 @@ public class AbyssOrb : MonoBehaviour
             core.localScale = Vector3.one * Mathf.Lerp(0.9f, r * 1.2f, t / grow);
             glow.range = r * 2.5f; glow.intensity = 9f;
             if (!hit) TryHit(r);
+            AbyssDanger.HitEnemies(to, r, damage, fling, owner, struck);   // the dome hits other monsters too
             yield return null;
         }
         Destroy(warn.gameObject);
@@ -734,13 +900,17 @@ public class AbyssMeteor : MonoBehaviour
     float radius, warning, fall, damage;
     Health owner;
 
-    public static void Drop(Vector3 groundTarget, float radius, float warning, float fall, float damage, Health owner)
+    /// <param name="dropChance">Chance (0-1) the impact leaves a crystal: red = health, blue = magic.</param>
+    public static void Drop(Vector3 groundTarget, float radius, float warning, float fall, float damage, Health owner, float dropChance = 0f)
     {
         var go = new GameObject("Abyss Meteor");
         go.transform.position = groundTarget;
         var m = go.AddComponent<AbyssMeteor>();
         m.target = groundTarget; m.radius = radius; m.warning = warning; m.fall = Mathf.Min(fall, warning); m.damage = damage; m.owner = owner;
+        m.dropChance = dropChance;
     }
+
+    float dropChance;
 
     private void Start() => StartCoroutine(Run());
 
@@ -799,6 +969,8 @@ public class AbyssMeteor : MonoBehaviour
 
         if (owner && !owner.IsDead)
         {
+            AbyssDanger.HitEnemies(target, radius + 0.3f, damage, 5f, owner);   // crushes other monsters too
+            LootCrystal.Roll(target, dropChance);                                // shards of the rock: health or magic
             var p = HudUtil.FindPlayer();
             if (p)
             {
@@ -868,8 +1040,12 @@ public class PlayerLaunch : MonoBehaviour
         if (stunSeconds > 0f) PlayerStun.On(gameObject).Stun(seconds + stunSeconds);
         transform.rotation = Quaternion.LookRotation(-dir);          // thrown backwards, facing the blast
 
+        // no stun: still hold the movement script off while flying (a stun does that itself)
+        movementHeld = stunSeconds <= 0f && TryGetComponent(out PlayerMovement mv) && mv.enabled ? mv : null;
+        if (movementHeld) movementHeld.enabled = false;
+
         bool wasKinematic = rb && rb.isKinematic;
-        if (rb) { rb.linearVelocity = Vector3.zero; rb.isKinematic = true; }
+        if (rb) { if (!rb.isKinematic) rb.linearVelocity = Vector3.zero; rb.isKinematic = true; }
         const float apex = 1.6f;                                   // low: well under the walls
         for (float t = 0f; t < seconds; t += Time.fixedDeltaTime)
         {
@@ -882,13 +1058,24 @@ public class PlayerLaunch : MonoBehaviour
         if (rb) { rb.MovePosition(end); yield return new WaitForFixedUpdate(); rb.isKinematic = wasKinematic; rb.linearVelocity = Vector3.zero; }
         else transform.position = end;
         if (stunSeconds > 0f) PlaceholderSparkle.Spawn(end + Vector3.up * 0.3f, new Vector3(1.5f, 0.4f, 1.5f), AbyssDrakeAI.Purple, Color.white, 30);
+        GiveMovementBack();
         flying = false;
+    }
+
+    PlayerMovement movementHeld;
+
+    void GiveMovementBack()
+    {
+        if (!movementHeld) return;
+        movementHeld.enabled = true;
+        movementHeld = null;
     }
 
     private void OnDisable()
     {
         if (!flying) return;
         flying = false;
+        GiveMovementBack();
         if (TryGetComponent(out Rigidbody rb)) rb.isKinematic = false;
     }
 }

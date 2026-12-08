@@ -16,7 +16,8 @@ public class KnightRig : MonoBehaviour
 
     // the 7 combo swings: windup and strike targets
     // (right shoulder pitch, side, elbow bend, torso twist, lean, crouch)
-    static readonly float[,] LightWind =
+    // (public so the Shadow Double swings exactly like the player)
+    public static readonly float[,] LightWind =
     {
         { -60f,  70f, -30f,  35f,  0f, 0.03f },   // 1 forehand sweep (right to left)
         { -80f, -30f, -50f, -40f,  0f, 0.03f },   // 2 backhand (left to right)
@@ -26,7 +27,7 @@ public class KnightRig : MonoBehaviour
         { -70f,  80f, -20f,  60f,  0f, 0.06f },   // 6 wide spin-sweep
         {-170f,   0f, -30f,   0f,-12f, 0.02f },   // 7 two-handed finisher
     };
-    static readonly float[,] LightHit =
+    public static readonly float[,] LightHit =
     {
         { -80f, -20f,  -5f, -40f,  8f, 0.06f },
         { -70f,  75f,  -5f,  40f,  6f, 0.06f },

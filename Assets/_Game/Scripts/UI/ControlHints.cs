@@ -115,7 +115,7 @@ public class ControlHints : MonoBehaviour
                 Enqueue("CONTROLS",
                     new ControlsList.Row(ControlsList.Move, "Move"),
                     new ControlsList.Row(ControlsList.Jump, "Jump"),
-                    new ControlsList.Row(ControlsList.Sprint, "Sprint (hold)"),
+                    new ControlsList.Row("Hold " + ControlsList.Shield, "Sprint (while moving)"),
                     new ControlsList.Row("Esc", "Pause - see every control"));
                 break;
             case "combat":
@@ -126,8 +126,8 @@ public class ControlHints : MonoBehaviour
                 break;
             case "defense":
                 Enqueue("DEFEND YOURSELF",
-                    new ControlsList.Row(ControlsList.Shield, "Hold for a shield bubble"),
-                    new ControlsList.Row(ControlsList.Shield + " + " + ControlsList.MoveSlash, "Dodge roll (air dash in the air)"));
+                    new ControlsList.Row("Hold " + ControlsList.Shield, "Shield bubble (stand still)"),
+                    new ControlsList.Row("Tap " + ControlsList.Shield + " + " + ControlsList.MoveSlash, "Flash step dodge (air dash in the air)"));
                 break;
             case "air":
                 Enqueue("AIR COMBAT",

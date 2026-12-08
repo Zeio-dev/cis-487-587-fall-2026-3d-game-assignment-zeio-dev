@@ -1003,6 +1003,10 @@ MonoBehaviour:
   jumpForce: 6.71
   jumpCooldown: 0.25
   airMultiplier: 0.4
+  dodgeDistance: 5
+  dodgeTime: 0.08
+  tapTime: 0.2
+  dodgeCooldown: 0.35
   jumpKey: 32
   sprintKey: 304
   upKey: 119

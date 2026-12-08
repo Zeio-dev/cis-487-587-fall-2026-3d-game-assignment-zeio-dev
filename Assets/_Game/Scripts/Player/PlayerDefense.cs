@@ -2,15 +2,17 @@ using UnityEngine;
 using UnityEngine.Events;
 
 /// <summary>
-/// Shield, dodge and air dash, all on LEFT SHIFT.
-///   - Hold Shift (no arrow key)       = SHIELD: a see-through bubble appears around the player and blocks every hit.
+/// Shield, flash step, sprint and air dash, all on LEFT SHIFT.
+///   - Hold Shift, standing still      = SHIELD: a see-through bubble appears around the player and blocks every hit.
 ///                                       It shrinks as it soaks up damage (and slowly while held) and regrows when
 ///                                       let go. If it breaks the player is STUNNED. The Cinder Warden's earthquake
 ///                                       breaks it instantly.
-///   - Shift + an arrow key            = DODGE: an instant dash that way, invulnerable for the dash.
-///                                       (Works while shielding too: hold Shift, tap an arrow to roll out.)
-///   - In the air: Shift (+ arrow)     = AIR DASH: once per jump; after it you free-fall until you land
+///   - TAP Shift + a direction         = FLASH STEP: the player blinks that way in a streak of light, leaving an
+///                                       afterimage; invulnerable during it. Stops short of walls.
+///   - HOLD Shift + a direction        = SPRINT (no flash step).
+///   - In the air: Shift (+ direction) = AIR DASH: once per jump; after it you free-fall until you land
 ///                                       (no more air dashes or air attacks).
+/// Flash step distance / speed / tap time are on Player Movement (it's saved in the scene, so you can set them there).
 /// Added by Knight Body (or Add Component > Player > Player Defense).
 /// </summary>
 [AddComponentMenu("Player/Player Defense")]
@@ -38,14 +40,14 @@ public class PlayerDefense : MonoBehaviour
     public Color shieldColor = new Color(0.4f, 0.8f, 1f, 0.35f);
     public Color lowShieldColor = new Color(1f, 0.3f, 0.3f, 0.4f);
 
-    [Header("Dodge (ground)")]
-    [Min(0.5f)] public float dodgeDistance = 4.5f;
-    [Tooltip("Seconds the dodge (and its roll animation) takes.")]
-    [Min(0.05f)] public float dodgeTime = 0.36f;
-    [Tooltip("Play the roll animation when dodging (Maya clip on humanoid models, a code roll on the knight).")]
-    public bool rollAnimation = true;
-    [Tooltip("Seconds before you can dodge again.")]
-    [Min(0f)] public float dodgeCooldown = 0.3f;
+    [Header("Flash step (distance, speed and tap time are on Player Movement)")]
+    [Tooltip("Colour of the streak and afterimage.")]
+    public Color flashColor = new Color(0.75f, 0.9f, 1f);
+    [Tooltip("Seconds the afterimage left behind takes to fade.")]
+    [Min(0.05f)] public float afterimageSeconds = 0.35f;
+
+    // used only if the player has no Player Movement
+    const float FallbackDistance = 5f, FallbackTime = 0.08f, FallbackTap = 0.2f, FallbackCooldown = 0.35f;
 
     [Header("Air dash (once per jump)")]
     [Min(0.5f)] public float airDashDistance = 5f;
@@ -90,7 +92,17 @@ public class PlayerDefense : MonoBehaviour
     {
         LowerShield();
         if (IsDashing) EndDash();
+        if (movement) movement.ExternalSprint = false;
     }
+
+    float StepDistance => movement ? movement.dodgeDistance : FallbackDistance;
+    float StepTime => movement ? movement.dodgeTime : FallbackTime;
+    float TapTime => movement ? movement.tapTime : FallbackTap;
+    float StepCooldown => movement ? movement.dodgeCooldown : FallbackCooldown;
+
+    float shiftDownAt = -10f;
+    bool tapArmed;
+    Vector3 tapDir;
 
     // ================================================================== input
     private void Update()
@@ -100,23 +112,45 @@ public class PlayerDefense : MonoBehaviour
         bool grounded = !movement || movement.IsGrounded;
         if (grounded && !IsDashing) { FreeFalling = false; AirDashUsed = false; }
 
-        if (PlayerStun.IsStunnedNow(gameObject)) { LowerShield(); Regen(dt); return; }
-        if (IsDashing) { if (Time.time >= dashEnd) EndDash(); return; }
+        if (PlayerStun.IsStunnedNow(gameObject)) { tapArmed = false; Sprint(false); LowerShield(); Regen(dt); return; }
+        if (IsDashing) { Sprint(false); if (Time.time >= dashEnd) EndDash(); return; }
 
         bool attacking = combat && combat.IsAttacking;
         bool held = Input.GetKey(shieldKey);
+        bool shiftDown = Input.GetKeyDown(shieldKey);
+        bool shiftUp = Input.GetKeyUp(shieldKey);
         Vector3 dir = movement ? movement.MoveDirection : Vector3.zero;
 
-        // DODGE / AIR DASH: Shift pressed with an arrow held, or an arrow pressed while Shift is held
-        bool shiftDown = Input.GetKeyDown(shieldKey);
-        bool arrowDown = movement && movement.MoveKeyDown;    // W A S D (or arrows)
-        if (!attacking && ((shiftDown && dir != Vector3.zero) || (held && arrowDown && dir != Vector3.zero) || (shiftDown && !grounded)))
+        // a press starts a possible TAP; holding past Tap Time turns it into a hold (sprint / shield)
+        if (shiftDown) { shiftDownAt = Time.time; tapArmed = true; tapDir = dir; }
+        if (held && dir != Vector3.zero) tapDir = dir;
+        bool inTapWindow = Time.time - shiftDownAt < TapTime;
+        if (held && !inTapWindow) tapArmed = false;
+
+        // AIR DASH: Shift in the air, straight away
+        if (shiftDown && !grounded && !attacking && !AirDashUsed && !FreeFalling)
         {
-            if (grounded && Time.time >= nextDodge) { LowerShield(); StartDash(dir, dodgeDistance, dodgeTime, air: false); return; }
-            if (!grounded && !AirDashUsed && !FreeFalling) { LowerShield(); StartDash(dir, airDashDistance, airDashTime, air: true); return; }
+            tapArmed = false; LowerShield();
+            StartDash(dir, airDashDistance, airDashTime, air: true);
+            return;
         }
 
-        // SHIELD: hold Shift on the ground
+        // FLASH STEP: Shift tapped (pressed and let go quickly) with a direction
+        if (shiftUp && tapArmed)
+        {
+            tapArmed = false;
+            if (grounded && !attacking && tapDir != Vector3.zero && inTapWindow && Time.time >= nextDodge)
+            {
+                LowerShield();
+                FlashStep(tapDir);
+                return;
+            }
+        }
+
+        // SPRINT: Shift held (past a tap) while moving
+        Sprint(held && grounded && dir != Vector3.zero && !inTapWindow);
+
+        // SHIELD: hold Shift on the ground, standing still
         if (held && grounded && !attacking && hp > 0f && dir == Vector3.zero) RaiseShield();
         else LowerShield();
 
@@ -221,8 +255,46 @@ public class PlayerDefense : MonoBehaviour
         bubbleMat.color = c;
     }
 
-    // ================================================================== dodge / air dash
-    void StartDash(Vector3 dir, float distance, float time, bool air)
+    void Sprint(bool on)
+    {
+        if (movement) movement.ExternalSprint = on;
+    }
+
+    // ================================================================== flash step / air dash
+    bool flashing;
+    Vector3 flashFrom, flashDir;
+    readonly System.Collections.Generic.List<Renderer> hidden = new System.Collections.Generic.List<Renderer>();
+
+    /// <summary>The ground dodge: a near-instant blink in a streak of light, cut short by walls.</summary>
+    void FlashStep(Vector3 dir)
+    {
+        float distance = StepDistance;
+        Vector3 from = transform.position;
+
+        // stop short of walls, pillars, gates and enemies (casts at knee and chest height)
+        foreach (float h in new[] { -0.4f, 0.4f })
+            foreach (var hit in Physics.SphereCastAll(from + Vector3.up * h, 0.35f, dir, distance, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.transform.IsChildOf(transform) || hit.distance <= 0f) continue;
+                distance = Mathf.Min(distance, hit.distance - 0.15f);
+            }
+        distance = Mathf.Max(0f, distance);
+
+        flashing = true;
+        flashFrom = from;
+        flashDir = dir;
+        FlashStepFx.Afterimage(transform, flashColor, afterimageSeconds);
+        PlaceholderSparkle.Spawn(from + Vector3.up * 0.2f, new Vector3(0.8f, 1.4f, 0.8f), flashColor, Color.white, 18);
+
+        // the body vanishes for the blink (it's back the moment it lands)
+        hidden.Clear();
+        foreach (var r in GetComponentsInChildren<Renderer>())
+            if (r.enabled && !(r is ParticleSystemRenderer) && !(bubble && r.transform.IsChildOf(bubble))) { r.enabled = false; hidden.Add(r); }
+
+        StartDash(dir, Mathf.Max(0.01f, distance), StepTime, air: false, roll: false);
+    }
+
+    void StartDash(Vector3 dir, float distance, float time, bool air, bool roll = true)
     {
         if (dir == Vector3.zero) dir = air ? Facing() : Vector3.zero;
         IsDashing = true;
@@ -234,22 +306,22 @@ public class PlayerDefense : MonoBehaviour
             if (rb) { gravityWas = rb.useGravity; rb.useGravity = false; }
         }
         if (movement && movement.enabled) { movement.enabled = false; movementOff = true; }
-        if (health) health.GrantInvulnerability(time + 0.05f);
-        if (rb) rb.linearVelocity = new Vector3(dashVel.x, air ? 0f : rb.linearVelocity.y, dashVel.z);
-        if (rollAnimation)
+        if (health) health.GrantInvulnerability(time + (flashing ? 0.12f : 0.05f));
+        if (rb && !rb.isKinematic) rb.linearVelocity = new Vector3(dashVel.x, air ? 0f : rb.linearVelocity.y, dashVel.z);
+        if (roll)
         {
             var rig = GetComponent<KnightRig>();
             if (!rig) rig = GetComponentInChildren<KnightRig>();
             if (rig) rig.PlayRoll(dir, time);
+            PlaceholderSparkle.Spawn(transform.position + Vector3.up * 0.8f, new Vector3(0.8f, 1.4f, 0.8f),
+                                     new Color(0.85f, 0.9f, 1f), Color.white, 16);
         }
-        PlaceholderSparkle.Spawn(transform.position + Vector3.up * 0.8f, new Vector3(0.8f, 1.4f, 0.8f),
-                                 new Color(0.85f, 0.9f, 1f), Color.white, 16);
         onDodge?.Invoke();
     }
 
     private void FixedUpdate()
     {
-        if (!IsDashing || !rb) return;
+        if (!IsDashing || !rb || rb.isKinematic) return;
         bool air = !rb.useGravity;
         rb.linearVelocity = new Vector3(dashVel.x, air ? 0f : Mathf.Min(rb.linearVelocity.y, 0f), dashVel.z);
     }
@@ -258,11 +330,23 @@ public class PlayerDefense : MonoBehaviour
     {
         bool air = AirDashUsed && rb && !rb.useGravity;
         IsDashing = false;
-        nextDodge = Time.time + dodgeCooldown;
-        if (rb)
+        nextDodge = Time.time + (flashing ? StepCooldown : 0.3f);
+        if (rb && !rb.isKinematic)
         {
             if (air) { rb.useGravity = gravityWas; FreeFalling = true; }
-            rb.linearVelocity = new Vector3(dashVel.x * 0.25f, rb.linearVelocity.y, dashVel.z * 0.25f);
+            // a flash step stops dead (a crisp landing); the air dash keeps a little drift
+            float keep = flashing ? 0f : 0.25f;
+            rb.linearVelocity = new Vector3(dashVel.x * keep, rb.linearVelocity.y, dashVel.z * keep);
+        }
+        else if (air && rb) { rb.useGravity = gravityWas; FreeFalling = true; }
+
+        if (flashing)
+        {
+            flashing = false;
+            foreach (var r in hidden) if (r) r.enabled = true;
+            hidden.Clear();
+            FlashStepFx.Streak(flashFrom, transform.position, flashColor);
+            PlaceholderSparkle.Spawn(transform.position + Vector3.up * 0.2f, new Vector3(0.9f, 1.4f, 0.9f), flashColor, Color.white, 22);
         }
         GiveMovementBack();
     }
