@@ -986,6 +986,39 @@ public partial class CinderWarden : MonoBehaviour, IStunnable
                          "To fix it for good: right-click the Cinder Warden component > Rebuild Model.", this);
     }
 
+#if UNITY_EDITOR
+    /// <summary>
+    /// Editor: the same check Start() does at play time, but applied to the scene so it's saved (used by Tools > Web
+    /// Build before building). Stands the Warden upright and puts a moved/tipped model back. True if anything changed.
+    /// </summary>
+    public bool FixModelInScene()
+    {
+        bool changed = false;
+        var upright = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+        if (Quaternion.Angle(transform.rotation, upright) > 0.01f)
+        {
+            UnityEditor.Undo.RecordObject(transform, "Fix Cinder Warden");
+            transform.rotation = upright;
+            changed = true;
+        }
+
+        var models = new System.Collections.Generic.List<Transform>();
+        foreach (Transform c in transform)
+            if (c.name.StartsWith("Model") && c.GetComponentInChildren<Renderer>(true)) models.Add(c);
+        if (models.Count == 0) return changed;
+        var r = GetComponent<CinderWardenRig>();
+        Transform model = r && r.model && models.Contains(r.model) ? r.model : models[0];
+
+        if (ModelLooksWrong(model))
+        {
+            UnityEditor.Undo.RecordObject(model, "Fix Cinder Warden");
+            AlignWardenModel(transform, model);
+            changed = true;
+        }
+        return changed;
+    }
+#endif
+
     bool ModelLooksWrong(Transform model)
     {
         Bounds b = ModelBoundsOf(model);

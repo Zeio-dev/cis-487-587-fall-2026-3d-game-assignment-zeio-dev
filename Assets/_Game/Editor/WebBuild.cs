@@ -64,6 +64,7 @@ public static class WebBuild
         }
 
         File.WriteAllText(Path.Combine(DocsFolder, ".nojekyll"), "");   // GitHub Pages: serve files as they are
+        PatchIndexHtml();
 
         long total = Directory.GetFiles(DocsFolder, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
         string msg = $"Web build finished in the 'docs' folder ({total / (1024f * 1024f):0.#} MB).\n\n";
@@ -95,6 +96,7 @@ public static class WebBuild
         SaveShaderKeepers();
 
         FixRenderPipelineAssets();
+        if (!FixScene()) return false;
 
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
         PlayerSettings.WebGL.decompressionFallback = false;
@@ -130,13 +132,73 @@ public static class WebBuild
             if (shadows != null && !shadows.boolValue) { shadows.boolValue = true; changed = true; }
             var scale = so.FindProperty("m_RenderScale");
             if (scale != null && !Mathf.Approximately(scale.floatValue, 1f)) { scale.floatValue = 1f; changed = true; }
+            // light cookies: WebGL has no single-channel (Grayscale) cookie atlas; use 8-bit colour (ColorHigh)
+            var cookie = so.FindProperty("m_AdditionalLightsCookieFormat");
+            if (cookie != null && cookie.intValue <= 1) { cookie.intValue = 3; changed = true; }
             if (changed)
             {
                 so.ApplyModifiedPropertiesWithoutUndo();
                 EditorUtility.SetDirty(rp);
-                Debug.Log($"[Web Build] {rp.name}: Additional Light Shadows on, Render Scale 1.");
+                Debug.Log($"[Web Build] {rp.name}: Additional Light Shadows on, Render Scale 1, colour light cookies.");
             }
         }
+    }
+
+    /// <summary>
+    /// Saves into the scene the fixes the game otherwise makes (with a warning) every time it starts:
+    /// the player's 'What Is Ground' layers and the Cinder Warden's model placement.
+    /// </summary>
+    static bool FixScene()
+    {
+        var scene = UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene();
+        if (scene.path != ScenePath)
+        {
+            if (!File.Exists(Path.Combine(ProjectRoot, ScenePath))) return true;
+            scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(ScenePath, UnityEditor.SceneManagement.OpenSceneMode.Single);
+        }
+
+        bool changed = false;
+        foreach (var pm in Object.FindObjectsByType<PlayerMovement>(FindObjectsInactive.Include))
+        {
+            if (pm.whatIsGround.value != 0) continue;
+            int playerLayer = LayerMask.NameToLayer("whatIsPlayer");
+            Undo.RecordObject(pm, "Fix What Is Ground");
+            pm.whatIsGround = playerLayer >= 0 ? ~(1 << playerLayer) : ~0;
+            EditorUtility.SetDirty(pm);
+            Debug.Log("[Web Build] Player Movement: 'What Is Ground' set to every layer except whatIsPlayer.", pm);
+            changed = true;
+        }
+        foreach (var w in Object.FindObjectsByType<CinderWarden>(FindObjectsInactive.Include))
+        {
+            if (!w.FixModelInScene()) continue;
+            EditorUtility.SetDirty(w);
+            Debug.Log($"[Web Build] Cinder Warden '{w.name}': model stood back up on its feet.", w);
+            changed = true;
+        }
+
+        if (changed && !UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene))
+        {
+            EditorUtility.DisplayDialog("Web Build", "Couldn't save the scene after fixing it. Save it yourself and build again.", "OK");
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// The page Unity generates: opt in to automatic saving of persistent data (PlayerPrefs such as mouse settings).
+    /// Without it, Unity warns that its old manual sync is deprecated.
+    /// </summary>
+    static void PatchIndexHtml()
+    {
+        string path = Path.Combine(DocsFolder, "index.html");
+        if (!File.Exists(path)) return;
+        string html = File.ReadAllText(path);
+        if (html.Contains("autoSyncPersistentDataPath")) return;
+        int i = html.IndexOf("var config = {", System.StringComparison.Ordinal);
+        if (i < 0) { Debug.LogWarning("[Web Build] Couldn't find the config in index.html; persistent data sync left as is."); return; }
+        i += "var config = {".Length;
+        html = html.Insert(i, "\n        autoSyncPersistentDataPath: true,");
+        File.WriteAllText(path, html);
     }
 
     static string ClipSetPath => ResFolder + "/PlayerClips.asset";
