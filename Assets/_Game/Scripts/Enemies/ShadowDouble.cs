@@ -909,9 +909,10 @@ public class ShadowDouble : MonoBehaviour
     {
         if (dying) return;
         dying = true;
-        ReleaseFood();
+        Destroy(gameObject, 3f);                        // failsafe: it always goes, even if the melt below is cut short
+        try { ReleaseFood(); } catch (System.Exception e) { Debug.LogException(e, this); }
         StopAllCoroutines();
-        EndLimit();
+        try { EndLimit(); } catch (System.Exception e) { Debug.LogException(e, this); }
         foreach (var c in GetComponents<Collider>()) c.enabled = false;
         StartCoroutine(Melt());
     }
@@ -920,10 +921,10 @@ public class ShadowDouble : MonoBehaviour
     {
         PlaceholderSparkle.Spawn(transform.position + Vector3.up, new Vector3(1f, 2f, 1f), AbyssDrakeAI.Purple, Color.black, 70);
         if (health && health.IsDead) LootCrystal.Roll(transform.position + Vector3.up, 1f, 2);
-        Vector3 from = model.localPosition;
+        Vector3 from = model ? model.localPosition : Vector3.zero;
         for (float t = 0f; t < 0.9f; t += Time.deltaTime)
         {
-            model.localPosition = from + Vector3.down * 1.9f * (t / 0.9f) * (t / 0.9f);
+            if (model) model.localPosition = from + Vector3.down * 1.9f * (t / 0.9f) * (t / 0.9f);
             yield return null;
         }
         Destroy(gameObject);

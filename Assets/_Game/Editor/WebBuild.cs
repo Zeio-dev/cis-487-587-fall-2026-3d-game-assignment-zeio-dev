@@ -101,6 +101,10 @@ public static class WebBuild
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
         PlayerSettings.WebGL.decompressionFallback = false;
         PlayerSettings.WebGL.dataCaching = true;
+        // behave like the editor: a script error (e.g. a null reference) is logged with its C# stack trace and the
+        // game keeps running. The default ("explicitly thrown only") has no null checks, so the same mistake
+        // crashes the browser game or silently corrupts memory.
+        PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.FullWithStacktrace;
 
         var scenes = EditorBuildSettings.scenes.ToList();
         if (!scenes.Any(s => s.path == ScenePath))

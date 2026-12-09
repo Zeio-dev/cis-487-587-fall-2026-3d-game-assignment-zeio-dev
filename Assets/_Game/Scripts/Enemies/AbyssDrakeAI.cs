@@ -748,11 +748,15 @@ public static class AbyssDanger
             if (h == owner || h.GetComponent<ShadowDouble>() || (already != null && !already.Add(h))) continue;
             Vector3 dir = h.transform.position - centre; dir.y = 0f;
             dir = dir.sqrMagnitude > 0.01f ? dir.normalized : Random.insideUnitSphere.normalized;
-            h.TakeHit(new HitInfo
+            try
             {
-                damage = damage, poiseDamage = damage, knockback = (dir + Vector3.up * 0.3f) * push,
-                point = h.transform.position, source = owner ? owner.gameObject : null
-            });
+                h.TakeHit(new HitInfo
+                {
+                    damage = damage, poiseDamage = damage, knockback = (dir + Vector3.up * 0.3f) * push,
+                    point = h.transform.position, source = owner ? owner.gameObject : null
+                });
+            }
+            catch (System.Exception e) { Debug.LogException(e, h); }   // one enemy's error mustn't freeze the orb / meteor
         }
     }
 }
@@ -798,6 +802,10 @@ public class AbyssOrb : MonoBehaviour
         warn.position = to + Vector3.up * 0.04f;
         warn.localScale = new Vector3(0.1f, 0.01f, 0.1f);
         StartCoroutine(Run());
+
+        // failsafe: if anything ever stops Run() early, the orb (and its dark dome) still goes away
+        Destroy(gameObject, flight + fuse + grow + 2f);
+        Destroy(warn.gameObject, flight + fuse + grow + 2f);
     }
 
     static Gradient Grad(Color a, Color b)
