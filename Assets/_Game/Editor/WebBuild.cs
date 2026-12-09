@@ -94,6 +94,8 @@ public static class WebBuild
         SaveClipSet();
         SaveShaderKeepers();
 
+        FixRenderPipelineAssets();
+
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
         PlayerSettings.WebGL.decompressionFallback = false;
         PlayerSettings.WebGL.dataCaching = true;
@@ -107,6 +109,34 @@ public static class WebBuild
 
         AssetDatabase.SaveAssets();
         return true;
+    }
+
+    /// <summary>
+    /// Every quality level's URP asset (the web uses the "Mobile" one):
+    ///  - Additional Light Shadows ON. With it off, URP never binds the extra lights' shadow map, the lit shaders
+    ///    sample a plain colour texture as a shadow map instead, and WebGL refuses to draw (GL_INVALID_OPERATION
+    ///    "Mismatch between texture format and sampler type") - the whole world vanishes, only the UI and sky show.
+    ///  - Render Scale 1: no upscaling pass (its FSR shader isn't available on WebGL, which also skips post-processing).
+    /// </summary>
+    static void FixRenderPipelineAssets()
+    {
+        for (int i = 0; i < QualitySettings.names.Length; i++)
+        {
+            var rp = QualitySettings.GetRenderPipelineAssetAt(i);
+            if (!rp) continue;
+            var so = new SerializedObject(rp);
+            bool changed = false;
+            var shadows = so.FindProperty("m_AdditionalLightShadowsSupported");
+            if (shadows != null && !shadows.boolValue) { shadows.boolValue = true; changed = true; }
+            var scale = so.FindProperty("m_RenderScale");
+            if (scale != null && !Mathf.Approximately(scale.floatValue, 1f)) { scale.floatValue = 1f; changed = true; }
+            if (changed)
+            {
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(rp);
+                Debug.Log($"[Web Build] {rp.name}: Additional Light Shadows on, Render Scale 1.");
+            }
+        }
     }
 
     static string ClipSetPath => ResFolder + "/PlayerClips.asset";
