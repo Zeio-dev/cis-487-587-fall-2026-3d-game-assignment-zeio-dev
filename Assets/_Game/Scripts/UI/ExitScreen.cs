@@ -130,8 +130,12 @@ public class ExitScreen : MonoBehaviour
             var b = UiKit.Box("Buttons", root.transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 60f), new Vector2(700f, 90f));
             buttons = b.gameObject;
             buttonsGroup = buttons.AddComponent<CanvasGroup>();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            UiKit.Button(b, "Play Again", new Vector2(0f, 10f), new Vector2(300f, 70f), PlayAgain);   // browsers can't quit
+#else
             UiKit.Button(b, "Play Again", new Vector2(-170f, 10f), new Vector2(300f, 70f), PlayAgain);
             UiKit.Button(b, "Quit", new Vector2(170f, 10f), new Vector2(300f, 70f), Quit);
+#endif
         }
         root.SetActive(false);
     }

@@ -50,7 +50,22 @@ public class HumanoidLocomotion : MonoBehaviour
         if (!roll) roll = Clip("Assets/_Game/Player/Animations/Hero@Roll.fbx");   // set up before the roll existed
         if (!kneel) kneel = Clip("Assets/_Game/Player/Animations/Hero@Kneel.fbx");
 #endif
+        FillMissingClips();
         Build();
+    }
+
+    /// <summary>Any empty clip slot is filled from the saved clip set (Resources), so builds always have them.</summary>
+    void FillMissingClips()
+    {
+        var set = HumanoidClipSet.Load();
+        if (!set) return;
+        if (!idle) idle = set.idle;
+        if (!walk) walk = set.walk;
+        if (!run) run = set.run;
+        if (!sprint) sprint = set.sprint;
+        if (!fall) fall = set.fall;
+        if (!roll) roll = set.roll;
+        if (!kneel) kneel = set.kneel;
     }
 
     void Build()
@@ -169,16 +184,26 @@ public class HumanoidLocomotion : MonoBehaviour
     /// <summary>Fills the clip slots from the Human Basic Motions pack (male or female set).</summary>
     public void FindPackClips(bool female)
     {
+        var c = PackClips(female);
+        idle = c[0]; walk = c[1]; run = c[2]; sprint = c[3]; fall = c[4]; roll = c[5]; kneel = c[6];
+        UnityEditor.EditorUtility.SetDirty(this);
+    }
+
+    /// <summary>idle, walk, run, sprint, fall, roll, kneel from the Human Basic Motions pack + the Maya clips.</summary>
+    public static AnimationClip[] PackClips(bool female)
+    {
         string g = female ? "HumanF" : "HumanM";
         string a = "Assets/Kevin Iglesias/Human Animations/Animations/" + (female ? "Female" : "Male") + "/";
-        idle = Clip(a + $"Idles/{g}@Idle01.fbx");
-        walk = Clip(a + $"Movement/Walk/{g}@Walk01_Forward.fbx");
-        run = Clip(a + $"Movement/Run/{g}@Run01_Forward.fbx");
-        sprint = Clip(a + $"Movement/Sprint/{g}@Sprint01_Forward.fbx");
-        fall = Clip(a + $"Movement/Jump/{g}@Fall01.fbx");
-        roll = Clip("Assets/_Game/Player/Animations/Hero@Roll.fbx");
-        kneel = Clip("Assets/_Game/Player/Animations/Hero@Kneel.fbx");
-        UnityEditor.EditorUtility.SetDirty(this);
+        return new[]
+        {
+            Clip(a + $"Idles/{g}@Idle01.fbx"),
+            Clip(a + $"Movement/Walk/{g}@Walk01_Forward.fbx"),
+            Clip(a + $"Movement/Run/{g}@Run01_Forward.fbx"),
+            Clip(a + $"Movement/Sprint/{g}@Sprint01_Forward.fbx"),
+            Clip(a + $"Movement/Jump/{g}@Fall01.fbx"),
+            Clip("Assets/_Game/Player/Animations/Hero@Roll.fbx"),
+            Clip("Assets/_Game/Player/Animations/Hero@Kneel.fbx"),
+        };
     }
 
     private void OnValidate()

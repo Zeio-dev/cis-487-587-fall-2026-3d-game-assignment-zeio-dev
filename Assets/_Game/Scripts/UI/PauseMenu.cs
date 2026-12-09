@@ -115,10 +115,17 @@ public class PauseMenu : MonoBehaviour
         columns = UiKit.Box("Controls", p, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -150f), new Vector2(1280f, 590f));
 
         float y = 30f;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        // in a browser the game can't close itself, so no Quit button
+        UiKit.Button(p, "Resume", new Vector2(-300f, y), new Vector2(260f, 64f), () => SetPaused(false));
+        settingsButton = UiKit.Button(p, "Mouse Settings", new Vector2(0f, y), new Vector2(260f, 64f), OpenSettings);
+        UiKit.Button(p, "Restart", new Vector2(300f, y), new Vector2(260f, 64f), Restart);
+#else
         UiKit.Button(p, "Resume", new Vector2(-450f, y), new Vector2(260f, 64f), () => SetPaused(false));
         settingsButton = UiKit.Button(p, "Mouse Settings", new Vector2(-150f, y), new Vector2(260f, 64f), OpenSettings);
         UiKit.Button(p, "Restart", new Vector2(150f, y), new Vector2(260f, 64f), Restart);
         UiKit.Button(p, "Quit", new Vector2(450f, y), new Vector2(260f, 64f), Quit);
+#endif
         root.SetActive(false);
     }
 

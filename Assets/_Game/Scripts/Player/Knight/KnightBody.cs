@@ -76,6 +76,18 @@ public class KnightBody : MonoBehaviour
         if (!GetComponent<PlayerAbilities>()) gameObject.AddComponent<PlayerAbilities>();
         if (!GetComponent<PlayerHeal>()) gameObject.AddComponent<PlayerHeal>();
         if (!GetComponent<PlayerDeath>()) gameObject.AddComponent<PlayerDeath>();
+
+        // a humanoid model saved without its Humanoid Locomotion: add it (its clips come from the saved clip set)
+        if (!GetComponent<HumanoidLocomotion>() && model)
+        {
+            var anim = model.GetComponentInChildren<Animator>(true);
+            if (anim && anim.avatar && anim.avatar.isHuman)
+            {
+                anim.runtimeAnimatorController = null;
+                anim.applyRootMotion = false;
+                gameObject.AddComponent<HumanoidLocomotion>().animator = anim;
+            }
+        }
     }
 
     [ContextMenu("Rebuild Knight")]
